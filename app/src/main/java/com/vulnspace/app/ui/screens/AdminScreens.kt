@@ -40,7 +40,8 @@ data class AdminStats(
  */
 data class ApprovalResult(
     val communityName: String,
-    val applicantName: String
+    val applicantName: String,
+    val emailStatus: String = "UNKNOWN"
 )
 
 sealed interface DashboardState {
@@ -477,7 +478,11 @@ private fun ApprovalCompletedCard(
             }
 
             Text(
-                "Application approved. The applicant will discover this in-app and can claim their community by signing in with their Google account.",
+                when (result.emailStatus) {
+                    "SENT" -> "Sign-in code submitted to the email provider. Ask the applicant to check their inbox and spam folder and enter it in Community Head Login."
+                    "FAILED" -> "Approved, but the sign-in email could not be sent. Check email delivery settings. The applicant can request a new code from Community Head Login."
+                    else -> "Approved. Email delivery was not confirmed. The applicant can request a code from Community Head Login."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary
             )

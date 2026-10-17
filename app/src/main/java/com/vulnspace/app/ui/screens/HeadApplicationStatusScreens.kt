@@ -34,6 +34,7 @@ import com.vulnspace.app.ui.theme.*
 @Composable
 fun HeadApplicationStatusScreen(
     onClaimSuccess: () -> Unit,
+    onEmailLogin: () -> Unit,
     onBack: () -> Unit,
     vm: HeadApplicationStatusViewModel = viewModel()
 ) {
@@ -92,6 +93,7 @@ fun HeadApplicationStatusScreen(
                     is HeadApplicationTrackingState.ApprovedReadyToClaim -> {
                         HeadApplicationApprovedCard(
                             communityName = state.communityName,
+                            onEmailLogin = onEmailLogin,
                             onClaimWithGoogle = {
                                 vm.claimWithGoogle(idToken = null, onSuccess = onClaimSuccess)
                             },
@@ -272,6 +274,7 @@ fun HeadApplicationPendingScreen(
 ) {
     HeadApplicationStatusScreen(
         onClaimSuccess = onCheckStatus,
+        onEmailLogin = onSignOut,
         onBack = onSignOut
     )
 }
@@ -284,6 +287,7 @@ fun HeadApplicationApprovedScreen(
 ) {
     HeadApplicationStatusScreen(
         onClaimSuccess = onLoginAsHead,
+        onEmailLogin = onLoginAsHead,
         onBack = onSignOut
     )
 }
@@ -295,6 +299,7 @@ fun HeadApplicationRejectedScreen(
 ) {
     HeadApplicationStatusScreen(
         onClaimSuccess = {},
+        onEmailLogin = onSignOut,
         onBack = onSignOut
     )
 }
@@ -334,7 +339,7 @@ private fun HeadApplicationPendingCard(
             )
 
             Text(
-                text = "Once approved, you will see the acceptance screen here and can claim your community with Google.",
+                text = "Once approved, check your email for a sign-in code. You can also check your status here.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 textAlign = TextAlign.Center
@@ -362,6 +367,7 @@ private fun HeadApplicationPendingCard(
 @Composable
 private fun HeadApplicationApprovedCard(
     communityName: String,
+    onEmailLogin: () -> Unit,
     onClaimWithGoogle: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -394,13 +400,19 @@ private fun HeadApplicationApprovedCard(
             )
 
             Text(
-                text = "Tap below to authenticate with the Google account associated with your application and claim your Community Head console.",
+                text = "Use the email code sent after approval, request a fresh code, or sign in with the matching Google account to claim your community.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 textAlign = TextAlign.Center
             )
 
             Spacer(Modifier.height(8.dp))
+
+            PrimaryCyberButton(
+                text = "Continue with email code",
+                onClick = onEmailLogin,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             PrimaryCyberButton(
                 text = "Claim Community with Google",

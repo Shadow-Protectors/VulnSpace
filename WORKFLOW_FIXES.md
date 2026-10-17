@@ -1,3 +1,5 @@
+> **17 October 2026:** The current Gmail OTP setup and deployment instructions are in [GMAIL_SETUP.md](GMAIL_SETUP.md). The Resend/manual-password sections below are historical and no longer describe the current login flow.
+
 # Workflow Fixes — What Was Broken, What Changed, How to Deploy & Verify
 
 **Date:** 2026-09-19

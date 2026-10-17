@@ -303,7 +303,8 @@ class AdminViewModel : ViewModel() {
 
                 _approvalResult.value = ApprovalResult(
                     communityName = commName,
-                    applicantName = approvedApplication?.full_name ?: "The applicant"
+                    applicantName = approvedApplication?.full_name ?: "The applicant",
+                    emailStatus = responseString(responseText, "emailStatus") ?: "UNKNOWN"
                 )
 
                 // Refresh all related records fresh from database
@@ -400,9 +401,11 @@ class AdminViewModel : ViewModel() {
                 val user = SupabaseApi.client.auth.currentUserOrNull()
                 if (user != null) {
                     val channel = SupabaseApi.client.realtime.channel("admin-dashboard-channel")
-                    channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                    val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                         table = "head_applications"
-                    }.collect {
+                    }
+                    channel.subscribe()
+                    changes.collect {
                         loadDashboardStats()
                         loadApplications()
                         loadAuditLogs()

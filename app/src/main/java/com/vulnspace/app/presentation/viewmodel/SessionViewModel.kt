@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -57,16 +60,18 @@ class SessionViewModel : ViewModel() {
                     .select { filter { eq("user_id", userId); eq("status", "ACTIVE") } }
                     .decodeList<JsonObject>()
 
-                // 3. If no active community membership, check for an unclaimed grant via Edge Function
-                if (memberResult.isEmpty()) {
+                // 3. Check verified accounts for head grants, including existing members.
+                if (email.isNotBlank()) {
                     try {
                         val claimResponse = SupabaseApi.client.functions.invoke(
                             function = "claim-head-grant"
                         )
                         val claimText = claimResponse.bodyAsText()
-                        val isClaimed = claimText.contains("\"claimed\":true")
-                        val alreadyHead = claimText.contains("\"already_head\":true")
-                        val isPasswordConfigured = claimText.contains("\"password_configured\":true")
+                        if (claimResponse.status.value !in 200..299) throw Exception("Claim unavailable")
+                        val claimResult = Json.parseToJsonElement(claimText).jsonObject
+                        val isClaimed = claimResult["claimed"]?.jsonPrimitive?.booleanOrNull == true
+                        val alreadyHead = claimResult["already_head"]?.jsonPrimitive?.booleanOrNull == true
+                        val isPasswordConfigured = claimResult["password_configured"]?.jsonPrimitive?.booleanOrNull == true
 
                         if (isClaimed || alreadyHead) {
                             if (!isPasswordConfigured) {
@@ -96,6 +101,7 @@ class SessionViewModel : ViewModel() {
                         when (status) {
                             "PENDING" -> _sessionState.value = SessionState.HeadApplicationPending
                             "REJECTED" -> _sessionState.value = SessionState.HeadApplicationRejected
+                            "APPROVED" -> _sessionState.value = SessionState.HeadApprovedSetupRequired
                             else -> _sessionState.value = SessionState.AnonymousMemberWithoutCommunity
                         }
                         return@launch
@@ -106,7 +112,9 @@ class SessionViewModel : ViewModel() {
                     return@launch
                 }
 
-                val memberRow = memberResult.first()
+                val memberRow = memberResult.firstOrNull {
+                    it["role"]?.jsonPrimitive?.content in listOf("COMMUNITY_HEAD", "HEAD")
+                } ?: memberResult.first()
                 val communityId = memberRow["community_id"]?.jsonPrimitive?.content ?: ""
                 val username = memberRow["username"]?.jsonPrimitive?.content ?: ""
                 val role = memberRow["role"]?.jsonPrimitive?.content ?: "MEMBER"

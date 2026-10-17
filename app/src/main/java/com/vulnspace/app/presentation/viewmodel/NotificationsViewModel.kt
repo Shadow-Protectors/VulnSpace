@@ -121,9 +121,11 @@ class NotificationsViewModel : ViewModel() {
             try {
                 val uid = SupabaseApi.client.auth.currentUserOrNull()?.id ?: return@launch
                 val channel = SupabaseApi.client.realtime.channel("user-notifications-$uid")
-                channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                     table = "notifications"
-                }.collect {
+                }
+                channel.subscribe()
+                changes.collect {
                     // Reload when notifications table changes for current user
                     load()
                 }

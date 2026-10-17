@@ -59,9 +59,11 @@ captures/
 google-services.json
 
 # Supabase
-/supabase
-/supabase/
-supabase/
+/supabase/*
+!/supabase/functions/
+!/supabase/migrations/
+!/supabase/tests/
+!/supabase/templates/
 
 # Custom exclusions
 /plan
@@ -79,3 +81,6 @@ node_modules/
 package-lock.json
 package.json
 
+
+# Local graph inspection artifacts
+**/graphify-out/

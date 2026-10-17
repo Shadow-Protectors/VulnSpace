@@ -215,6 +215,7 @@ private fun AuthNavGraph(
         }
         composable(Destinations.HEAD_APPLICATION_PENDING) {
             HeadApplicationStatusScreen(
+                onEmailLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
                 onClaimSuccess = onSessionResolved,
                 onBack = { 
                     navController.navigate(Destinations.WELCOME) {
@@ -225,6 +226,7 @@ private fun AuthNavGraph(
         }
         composable(Destinations.HEAD_APPLICATION_REJECTED) {
             HeadApplicationStatusScreen(
+                onEmailLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
                 onClaimSuccess = onSessionResolved,
                 onBack = { 
                     navController.navigate(Destinations.WELCOME) {
@@ -235,6 +237,7 @@ private fun AuthNavGraph(
         }
         composable(Destinations.COMMUNITY_SETUP) {
             HeadApplicationStatusScreen(
+                onEmailLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
                 onClaimSuccess = onSessionResolved,
                 onBack = { 
                     navController.navigate(Destinations.WELCOME) {

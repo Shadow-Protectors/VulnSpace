@@ -1,6 +1,8 @@
 package com.vulnspace.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -30,7 +32,7 @@ fun CommunityHeadLoginScreen(
         Column {
             CyberTopBar(
                 title = "Community Head Login",
-                subtitle = "Sign in with Google OAuth or enter your password",
+                subtitle = "Use your application email to sign in",
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
                 }
@@ -40,6 +42,8 @@ fun CommunityHeadLoginScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(24.dp),
                 verticalArrangement = Arrangement.Center
             ) {
@@ -101,6 +105,28 @@ fun CommunityHeadLoginScreen(
                             leadingIcon = Icons.Filled.Email,
                             keyboardType = KeyboardType.Email
                         )
+
+                        Text("Approved? Enter the code emailed to you, or request a new code below.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedCyberTextField(
+                            value = state.code,
+                            onValueChange = vm::onCodeChange,
+                            label = "Email code",
+                            keyboardType = KeyboardType.Number
+                        )
+                        SecondaryCyberButton(
+                            text = if (state.resendSeconds > 0) "Resend in ${state.resendSeconds}s" else "Send email code",
+                            onClick = vm::sendEmailCode,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = state.email.isNotBlank() && !state.isLoading && !state.isGoogleLoading && state.resendSeconds == 0
+                        )
+                        PrimaryCyberButton(
+                            text = "Verify code & continue",
+                            onClick = { vm.verifyEmailCode(onForceCreatePassword, onSuccess) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = state.email.isNotBlank() && state.code.length in 6..10 && !state.isLoading && !state.isGoogleLoading
+                        )
+                        state.infoMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PrimaryBlue) }
+                        HorizontalDivider(color = BlueBorder)
 
                         OutlinedCyberTextField(
                             value = state.password,
