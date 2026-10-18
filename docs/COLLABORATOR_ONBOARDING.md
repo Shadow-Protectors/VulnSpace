@@ -242,3 +242,4 @@ VulnSpace/
 - **Realtime Multi-Table Subscriptions:** Automatic UI synchronization across member additions/removals, audit logs, and community status changes.
 - **Admin Audit Trail Modernization:** Semantic action categorization, humanized metadata display, actor name resolution, and category filtering.
 - **UI Polishing:** Non-wrapping FlowRow pills on the Welcome screen and optimized Invite Code management cards.
+
