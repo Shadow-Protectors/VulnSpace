@@ -1,8 +1,37 @@
 # Gmail email codes and repaired head workflow
 
-Updated 17 October 2026. This guide supersedes the old Resend/manual-password instructions in WORKFLOW_FIXES.md.
+Updated 18 October 2026. This guide supersedes the old Resend/manual-password instructions in WORKFLOW_FIXES.md.
 
-The sender from your screenshot is `shad0wpr0t3ct0rs@gmail.com` (zeroes in `shad0w`, `pr0`, and `ct0rs`). Check the spelling against the signed-in Gmail account before saving settings.
+The sender account is `experimentemail005@gmail.com`. The Gmail App Password is stored only in the hosted Supabase Auth SMTP settings, never in this repository.
+
+## Live setup completed on 18 October 2026
+
+- Resumed the paused VulnSpace project; its status is now `ACTIVE_HEALTHY`.
+- Gmail SMTP authentication succeeded for `experimentemail005@gmail.com` (no email was sent by the check).
+- Saved and read back the SMTP host `smtp.gmail.com`, port `465`, sender and username, and sender name `Shadow Protectors - VulnSpace`.
+- Saved the supplied App Password directly in Supabase Auth. It was not written to a repository file.
+- Configured both Confirm signup and Magic Link templates with `{{ .Token }}`.
+- Code expiry: 600 seconds. Existing code length: 8 digits. Resend interval: 60 seconds. Project email rate limit: 20 per hour.
+- Email confirmation, email sign-ups, and anonymous member sign-ins are enabled.
+
+### Required next steps for this existing project
+
+1. Open https://supabase.com/dashboard/project/xfxegvmerrbcdmorypzq/sql/new and run the contents of `supabase/migrations/202610170100_reliable_head_email_workflow.sql` once. The prerequisite tables and columns are already present, but the new review and claim procedures were absent during inspection.
+2. Deploy the two updated functions from `D:\VulnSpace`:
+
+   ```powershell
+   npx supabase functions deploy manage-head-application --project-ref xfxegvmerrbcdmorypzq
+   npx supabase functions deploy claim-head-grant --project-ref xfxegvmerrbcdmorypzq
+   ```
+
+3. Install the already-built `app/build/outputs/apk/debug/app-debug.apk`. A sender-address change alone does not require another build.
+4. Apply as a Community Head with a recipient email you control. Approve the application from the Platform Admin account.
+5. Check that recipient's inbox/spam for a message from `experimentemail005@gmail.com`. In Community Head Login, enter the application email and the newest 8-digit code. Verify within 10 minutes.
+6. Create the head password when prompted. Open the head console and Alerts; confirm the approval notification appears once.
+7. Sign out and sign in with the new password. Then create an invite in the head console and use it from a separate device/member session to verify the member workflow.
+8. If a code expires or never arrives, request a new one after 60 seconds. Check Supabase Auth logs if email requests fail; the project allows 20 email requests per hour.
+
+The live migration history is empty even though the existing tables are present, suggesting earlier SQL was applied outside CLI migration tracking. **Do not blindly run `db push` or replay all September migrations on this project.** Use the single October SQL migration above. The live database/functions were inspected, but not deployed by the sender-account setup. Inbox delivery and the full approval flow still need the manual test above.
 
 ## What changed
 
@@ -16,7 +45,7 @@ Gmail replaces the email delivery provider, not Supabase Auth or the database. S
 
 ## 1. Enable the Gmail sender
 
-1. Sign in to the **Shadow Protectors** Google account, `shad0wpr0t3ct0rs@gmail.com`.
+1. Sign in to the sender Google account, `experimentemail005@gmail.com`.
 2. Open https://myaccount.google.com/security and enable **2-Step Verification**.
 3. Open https://myaccount.google.com/apppasswords.
 4. Create an App Password named **VulnSpace SMTP**.
@@ -28,19 +57,19 @@ Google instructions: https://support.google.com/mail/answer/185833
 
 ## 2. Configure Supabase Auth to deliver through Gmail
 
-In the project's Supabase Dashboard, open **Authentication ? Emails ? SMTP Settings** (some dashboard layouts label this **Custom SMTP**) and enable custom SMTP.
+In the project's Supabase Dashboard, open **Authentication > Emails > SMTP Settings** (some dashboard layouts label this **Custom SMTP**) and enable custom SMTP.
 
 | Field | Value |
 |---|---|
-| Sender email | `shad0wpr0t3ct0rs@gmail.com` |
+| Sender email | `experimentemail005@gmail.com` |
 | Sender name | `Shadow Protectors — VulnSpace` |
 | SMTP host | `smtp.gmail.com` |
 | SMTP port | `465` (SSL/TLS) |
-| SMTP username | `shad0wpr0t3ct0rs@gmail.com` |
+| SMTP username | `experimentemail005@gmail.com` |
 | SMTP password | The Google App Password |
 | Minimum interval per recipient | At least 60 seconds |
 
-Port 587 with STARTTLS is the alternative if the SMTP configuration supports that mode. Keep sender and username identical.
+Port 587 with STARTTLS is the alternative if the SMTP configuration supports that mode. Keep sender and username identical. The configured sender is `experimentemail005@gmail.com`; the app name remains Shadow Protectors - VulnSpace.
 
 Enable the Email provider and **Confirm email**. Keep email sign-ups enabled: an approved applicant may not have a permanent Auth account yet. Keep anonymous sign-ins enabled for ordinary member invite joins. Configure an email OTP expiry of **600 seconds**. Leave server-side rate limits enabled; set the project email rate limit for your small testing group, within Google's quota. The app accepts 6–10 digit codes and adds a 60-second resend cooldown; Auth enforces actual expiry and throttling.
 

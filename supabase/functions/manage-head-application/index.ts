@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "npm:@supabase/supabase-js@2"
+import { reviewFailure } from "../_shared/review-errors.ts"
 import { requestApprovalEmail } from "../_shared/approval-email.ts"
 
 console.log("manage-head-application Edge Function running")
@@ -61,15 +62,20 @@ serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: "Invalid payload: applicationId and action ('APPROVE' or 'REJECT') required" }), { headers, status: 400 })
     }
 
-    const { data: result, error: reviewError } = await supabase.rpc("review_head_application_atomic", {
+    const { data: result, error: reviewError } = await supabase.rpc("review_head_application_v2", {
       p_application_id: applicationId,
       p_actor_id: user.id,
       p_action: rawAction,
       p_reason: rejectionReason,
+      p_replace_existing: body.replaceExisting === true,
     })
     if (reviewError || !result) {
       console.error("Atomic application review failed", reviewError?.code)
-      return new Response(JSON.stringify({ error: "Review could not complete. Refresh the application and retry. Check that the latest database migration is applied." }), { headers, status: 409 })
+      const failure = reviewFailure(reviewError?.code, reviewError?.message)
+      return new Response(JSON.stringify(failure.body), { headers, status: failure.status })
+    }
+    if (result.code === "EXISTING_APPROVAL") {
+      return new Response(JSON.stringify(result), { headers, status: 409 })
     }
     if (result.status === "REJECTED") {
       return new Response(JSON.stringify({ ...result, message: "Application rejected." }), { headers, status: 200 })

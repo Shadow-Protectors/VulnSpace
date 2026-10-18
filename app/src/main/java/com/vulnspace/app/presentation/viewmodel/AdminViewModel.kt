@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.vulnspace.app.data.supabase.SupabaseApi
 import com.vulnspace.app.domain.model.AuditLog
 import com.vulnspace.app.domain.model.Community
+import com.vulnspace.app.domain.model.parseReviewFailure
+import com.vulnspace.app.domain.model.ReviewFailure
 import com.vulnspace.app.domain.model.HeadApplication
 import com.vulnspace.app.ui.screens.AdminStats
 import com.vulnspace.app.ui.screens.ApprovalResult
@@ -27,7 +29,30 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+data class ApprovalConflict(val applicationId: String, val communityName: String)
+
 class AdminViewModel : ViewModel() {
+    private val _reviewingId = MutableStateFlow<String?>(null)
+    val reviewingId = _reviewingId.asStateFlow()
+    private val _applicationError = MutableStateFlow<String?>(null)
+    val applicationError = _applicationError.asStateFlow()
+    private val _approvalConflict = MutableStateFlow<ApprovalConflict?>(null)
+    val approvalConflict = _approvalConflict.asStateFlow()
+    private var retryReview: (() -> Unit)? = null
+
+    fun clearApplicationError() {
+        _applicationError.value = null
+        _approvalConflict.value = null
+        retryReview = null
+    }
+
+    fun retryApplicationAction() {
+        val retry = retryReview
+        if (retry != null) retry() else loadApplications()
+    }
+
+    fun replaceUnusedApproval(applicationId: String) = approveApplication(applicationId, true)
+
 
     private val _dashboardState = MutableStateFlow<DashboardState>(DashboardState.Loading)
     val dashboardState: StateFlow<DashboardState> = _dashboardState.asStateFlow()
@@ -204,9 +229,10 @@ class AdminViewModel : ViewModel() {
     }
 
     fun loadApplications() {
+        if (_isApplicationsLoading.value) return
         viewModelScope.launch {
             _isApplicationsLoading.value = true
-            _errorMessage.value = null
+            _applicationError.value = null
             try {
                 android.util.Log.d("AdminViewModel", "Querying pending head_applications...")
                 val result = SupabaseApi.client.postgrest["head_applications"]
@@ -221,7 +247,7 @@ class AdminViewModel : ViewModel() {
                 _applications.value = result.sortedByDescending { it.created_at }
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Applications query failed (sanitized)")
-                _errorMessage.value = sanitizeErrorMessage(e, "Unable to load applications. Please try again.")
+                _applicationError.value = sanitizeErrorMessage(e, "Unable to load applications. Please try again.")
             } finally {
                 _isApplicationsLoading.value = false
             }
@@ -262,12 +288,14 @@ class AdminViewModel : ViewModel() {
         }
     }
 
-    fun approveApplication(applicationId: String) {
+    fun approveApplication(applicationId: String, replaceExisting: Boolean = false) {
+        if (_reviewingId.value != null) return
+        _reviewingId.value = applicationId
+        clearApplicationError()
         viewModelScope.launch {
-            _isApplicationsLoading.value = true
             _actionMessage.value = null
             _approvalResult.value = null
-            _errorMessage.value = null
+            _applicationError.value = null
             // Keep these details before the pending item is removed, so the
             // completion panel can explain exactly what the admin should do next.
             val approvedApplication = _applications.value.firstOrNull { it.id == applicationId }
@@ -279,6 +307,7 @@ class AdminViewModel : ViewModel() {
                         put("applicationId", applicationId)
                         put("application_id", applicationId)
                         put("action", "APPROVE")
+                        put("replaceExisting", replaceExisting)
                     }
                 )
                 android.util.Log.d("AdminViewModel", "Approval function response received")
@@ -289,7 +318,7 @@ class AdminViewModel : ViewModel() {
                 if (response.status.value !in 200..299) {
                     val serverMsg = Regex("\"(?:error|message)\"\\s*:\\s*\"([^\"]+)\"")
                         .find(responseText)?.groupValues?.get(1)
-                    throw Exception(serverMsg ?: "Server returned HTTP ${response.status.value}")
+                    throw Exception(responseText)
                 }
 
                 // Eagerly remove the item from pending list
@@ -315,18 +344,26 @@ class AdminViewModel : ViewModel() {
                 loadCommunities()
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Approve failed: ${e.message}", e)
-                _errorMessage.value = sanitizeErrorMessage(e, "Approval failed. Please try again.")
+                val failure = parseReviewFailure(e.message.orEmpty(), "Could not approve this application. Check your connection and try again.")
+                _applicationError.value = failure.message
+                if (failure.canReplace && failure.conflictName != null) {
+                    _approvalConflict.value = ApprovalConflict(applicationId, failure.conflictName)
+                } else {
+                    retryReview = { approveApplication(applicationId) }
+                }
             } finally {
-                _isApplicationsLoading.value = false
+                _reviewingId.value = null
             }
         }
     }
 
     fun rejectApplication(applicationId: String, reason: String) {
+        if (_reviewingId.value != null) return
+        _reviewingId.value = applicationId
+        clearApplicationError()
         viewModelScope.launch {
-            _isApplicationsLoading.value = true
             _actionMessage.value = null
-            _errorMessage.value = null
+            _applicationError.value = null
             try {
                 android.util.Log.d("AdminViewModel", "Invoking manage-head-application for REJECT: $applicationId")
                 val response = SupabaseApi.client.functions.invoke(
@@ -345,7 +382,7 @@ class AdminViewModel : ViewModel() {
                     val responseText = try { response.bodyAsText() } catch (_: Exception) { "" }
                     val serverMsg = Regex("\"(?:error|message)\"\\s*:\\s*\"([^\"]+)\"")
                         .find(responseText)?.groupValues?.get(1)
-                    throw Exception(serverMsg ?: "Server returned HTTP ${response.status.value}")
+                    throw Exception(responseText)
                 }
 
                 _applications.value = _applications.value.filter { it.id != applicationId }
@@ -356,9 +393,10 @@ class AdminViewModel : ViewModel() {
                 loadAuditLogs()
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Reject failed: ${e.message}", e)
-                _errorMessage.value = sanitizeErrorMessage(e, "Reject failed. Please try again.")
+                _applicationError.value = parseReviewFailure(e.message.orEmpty(), "Could not reject this application. Check your connection and try again.").message
+                retryReview = { rejectApplication(applicationId, reason) }
             } finally {
-                _isApplicationsLoading.value = false
+                _reviewingId.value = null
             }
         }
     }

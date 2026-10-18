@@ -86,4 +86,27 @@ assert.equal((await db.query('select count(*)::int n from public.pending_head_gr
 assert.equal((await db.query('select claimed_by from public.pending_head_grants where application_id=$1',[a])).rows[0].claimed_by,head);
 console.log('PASS: notification RLS, rejection, legacy repair and migration idempotency');
 console.log('PASS: authorization, approval idempotency, conflicting reviews, atomic rollback, email verification, claim, notification retargeting, repeat login, member promotion, name isolation, suspended communities and RPC permissions');
+// New review conflict path: no silent replacement; explicit resolution is atomic.
+async function reviewV2(id,replace=false,actor=admin) {
+ return (await db.query('select public.review_head_application_v2($1,$2,$3,$4,$5) as result',[id,actor,'APPROVE',null,replace])).rows[0].result;
+}
+const oldRequest=await application(30,'replace@test.invalid','Old empty community');
+const oldApproved=await reviewV2(oldRequest);
+const newRequest=await application(31,'replace@test.invalid','New community');
+const conflict=await reviewV2(newRequest);
+assert.equal(conflict.code,'EXISTING_APPROVAL');assert.equal(conflict.canReplace,true);
+assert.equal(conflict.existingCommunityName,'Old empty community');
+await assert.rejects(reviewV2(newRequest,true,other),/admin access/);
+await db.query("insert into public.community_members(community_id,user_id,username,role,status) values($1,$2,'protect','MEMBER','ACTIVE')",[oldApproved.communityId,other]);
+assert.equal((await reviewV2(newRequest,true)).canReplace,false);
+assert.equal((await db.query('select status from public.head_applications where id=$1',[oldRequest])).rows[0].status,'APPROVED');
+await db.query('delete from public.community_members where community_id=$1',[oldApproved.communityId]);
+const replacement=await reviewV2(newRequest,true);
+assert.equal(replacement.status,'APPROVED');
+assert.equal((await db.query('select status from public.head_applications where id=$1',[oldRequest])).rows[0].status,'REJECTED');
+assert.equal((await db.query('select status from public.communities where id=$1',[oldApproved.communityId])).rows[0].status,'SUSPENDED');
+assert.equal((await db.query('select count(*)::int n from public.pending_head_grants where application_id=$1',[oldRequest])).rows[0].n,0);
+assert.equal((await reviewV2(newRequest,true)).communityId,replacement.communityId);
+assert.equal((await db.query("select has_function_privilege('authenticated','public.review_head_application_v2(uuid,uuid,text,text,boolean)','EXECUTE') allowed")).rows[0].allowed,false);
+console.log('PASS: typed approval conflict, explicit replacement, membership protection, admin authorization, history retention and repeat replacement');
 await db.close();

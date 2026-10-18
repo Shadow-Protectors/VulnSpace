@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.vulnspace.app.presentation.viewmodel.ApprovalConflict
 import com.vulnspace.app.domain.model.AuditLog
 import com.vulnspace.app.domain.model.Community
 import com.vulnspace.app.domain.model.HeadApplication
@@ -306,6 +307,10 @@ private fun AdminMenuCard(
 fun HeadApplicationsScreen(
     applications: List<HeadApplication>,
     isLoading: Boolean,
+    reviewingId: String? = null,
+    approvalConflict: ApprovalConflict? = null,
+    onRetryAction: () -> Unit = {},
+    onReplaceApproval: (String) -> Unit = {},
     errorMessage: String? = null,
     actionMessage: String? = null,
     approvalResult: ApprovalResult? = null,
@@ -319,133 +324,102 @@ fun HeadApplicationsScreen(
 ) {
     var approveTarget by remember { mutableStateOf<HeadApplication?>(null) }
     var rejectTarget by remember { mutableStateOf<HeadApplication?>(null) }
+    var replaceTarget by remember { mutableStateOf<ApprovalConflict?>(null) }
     var rejectReason by remember { mutableStateOf("") }
+    val busy = reviewingId != null
 
-    Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
-        Column {
-            CyberTopBar(
-                title = "Head Applications",
-                subtitle = "${applications.count { it.status == "PENDING" }} pending",
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
-                actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = TextPrimary)
-                    }
+    Column(Modifier.fillMaxSize().background(AppBackground)) {
+        CyberTopBar(
+            title = "Head Applications",
+            subtitle = "${applications.count { it.status == "PENDING" }} awaiting review",
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
+            actions = {
+                IconButton(onClick = onRefresh, enabled = !busy && !isLoading) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh applications")
                 }
-            )
-            HorizontalDivider(color = BlueBorder)
-
-            if (errorMessage != null) {
+            }
+        )
+        HorizontalDivider(color = BlueBorder)
+        if (isLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (errorMessage != null) item {
                 Card(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = DangerRed.copy(alpha = 0.1f)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DangerRed)
+                    colors = CardDefaults.cardColors(containerColor = if (approvalConflict != null) WarningBackground else DangerBackground),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Error, contentDescription = null, tint = DangerRed)
+                            Icon(Icons.Filled.Info, null, tint = if (approvalConflict != null) WarningAmber else DangerRed)
                             Spacer(Modifier.width(8.dp))
-                            Text("Application Error", style = MaterialTheme.typography.titleSmall, color = DangerRed)
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick = onDismissError, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Filled.Close, contentDescription = "Dismiss error", tint = DangerRed)
-                            }
+                            Text(if (approvalConflict != null) "Existing approval found" else "Action could not complete", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            IconButton(onClick = onDismissError) { Icon(Icons.Filled.Close, "Dismiss message") }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onDismissError(); onRefresh() }) {
-                                Text("Retry Query")
+                        Text(errorMessage, style = MaterialTheme.typography.bodyMedium)
+                        if (approvalConflict != null) {
+                            Text("The earlier community has no members or content. You can replace that unused approval with this application, or keep it and dismiss this message.", style = MaterialTheme.typography.bodySmall)
+                            Button(onClick = { replaceTarget = approvalConflict }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                Text("Replace unused approval")
                             }
-                            TextButton(onClick = onDismissError) {
-                                Text("Dismiss", color = DangerRed)
-                            }
+                        } else {
+                            OutlinedButton(onClick = onRetryAction, enabled = !busy) { Text("Try again") }
                         }
                     }
                 }
             }
-
-            approvalResult?.let { result ->
-                ApprovalCompletedCard(
-                    result = result,
-                    onViewCommunity = onViewApprovedCommunity,
-                    onDismiss = onDismissApprovalResult
+            approvalResult?.let { result -> item {
+                ApprovalCompletedCard(result, onViewApprovedCommunity, onDismissApprovalResult)
+            } }
+            actionMessage?.let { message -> item {
+                Text(message, color = SuccessGreen, style = MaterialTheme.typography.bodyMedium)
+            } }
+            if (applications.isEmpty() && !isLoading) item {
+                EmptyState(icon = Icons.Filled.CheckCircle, title = "All caught up", message = "New head applications will appear here.", modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp))
+            }
+            items(applications, key = { it.id }) { app ->
+                ApplicationCard(
+                    application = app,
+                    isSaving = reviewingId == app.id,
+                    enabled = !busy && !isLoading,
+                    onApprove = { approveTarget = app },
+                    onReject = { rejectTarget = app }
                 )
-            }
-
-            if (actionMessage != null) {
-                val isEmailWarning = actionMessage.contains("email", ignoreCase = true) && actionMessage.contains("failed", ignoreCase = true)
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = if (isEmailWarning) WarningBackground else SuccessGreen.copy(alpha = 0.15f)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (isEmailWarning) WarningAmber else SuccessGreen)
-                ) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (isEmailWarning) Icons.Filled.Warning else Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = if (isEmailWarning) WarningAmber else SuccessGreen
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(actionMessage, style = MaterialTheme.typography.bodyMedium, color = if (isEmailWarning) WarningAmber else SuccessGreen)
-                    }
-                }
-            }
-
-            if (isLoading) { LoadingState(modifier = Modifier.fillMaxSize()); return@Column }
-            if (applications.isEmpty() && errorMessage == null) {
-                EmptyState(icon = Icons.Filled.List, title = "No applications", message = "No head applications to review.", modifier = Modifier.fillMaxSize())
-                return@Column
-            }
-
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(applications, key = { it.id }) { app ->
-                    ApplicationCard(
-                        application = app,
-                        onApprove = { approveTarget = app },
-                        onReject = { rejectTarget = app }
-                    )
-                }
             }
         }
     }
-
     approveTarget?.let { app ->
         ConfirmationDialog(
-            title = "Approve Community Application",
-            message = "Approve ${app.full_name}'s application and create ${app.proposed_community_name}? The Community Head will receive an approval notification and sign-in instructions.",
-            confirmText = "Approve & Notify",
-            onConfirm = {
-                onApprove(app.id)
-                approveTarget = null
-            },
+            title = "Approve ${app.proposed_community_name}?",
+            message = "Create this community for ${app.full_name} and email sign-in instructions to ${app.email}?",
+            confirmText = "Approve & email",
+            onConfirm = { approveTarget = null; onApprove(app.id) },
             onDismiss = { approveTarget = null }
         )
     }
-
+    replaceTarget?.let { conflict ->
+        ConfirmationDialog(
+            title = "Replace unused approval?",
+            message = "The unused ${conflict.communityName} community will be suspended and its approval replaced. The new community will be created and sign-in instructions emailed. Existing communities with members or content cannot be replaced.",
+            confirmText = "Replace & approve",
+            onConfirm = { replaceTarget = null; onReplaceApproval(conflict.applicationId) },
+            onDismiss = { replaceTarget = null }
+        )
+    }
     rejectTarget?.let { app ->
         AlertDialog(
             onDismissRequest = { rejectTarget = null; rejectReason = "" },
-            title = { Text("Reject Application") },
+            title = { Text("Reject application?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Provide an optional reason for ${app.full_name}.", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(
-                        value = rejectReason,
-                        onValueChange = { rejectReason = it },
-                        label = { Text("Reason (optional)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = false,
-                        maxLines = 3
-                    )
+                    Text("Provide an optional reason for ${app.full_name}.")
+                    OutlinedTextField(value = rejectReason, onValueChange = { rejectReason = it }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { onReject(app.id, rejectReason); rejectTarget = null; rejectReason = "" },
-                    colors = ButtonDefaults.buttonColors(containerColor = DangerRed)
-                ) { Text("Reject") }
+                Button(onClick = { onReject(app.id, rejectReason); rejectTarget = null; rejectReason = "" }, colors = ButtonDefaults.buttonColors(containerColor = DangerRed, contentColor = WhiteSurface)) { Text("Reject") }
             },
             dismissButton = { TextButton(onClick = { rejectTarget = null; rejectReason = "" }) { Text("Cancel") } },
             containerColor = WhiteSurface
@@ -500,7 +474,7 @@ private fun ApprovalCompletedCard(
 }
 
 @Composable
-private fun ApplicationCard(application: HeadApplication, onApprove: () -> Unit, onReject: () -> Unit) {
+private fun ApplicationCard(application: HeadApplication, isSaving: Boolean = false, enabled: Boolean = true, onApprove: () -> Unit, onReject: () -> Unit) {
     val statusColor = when (application.status) {
         "PENDING" -> WarningAmber
         "APPROVED" -> SuccessGreen
@@ -510,21 +484,30 @@ private fun ApplicationCard(application: HeadApplication, onApprove: () -> Unit,
     CyberCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(application.full_name, style = MaterialTheme.typography.titleMedium)
+                Text(application.full_name, modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(application.status, style = MaterialTheme.typography.labelSmall, color = statusColor)
             }
-            Text(application.organization, style = MaterialTheme.typography.bodyMedium)
+            Text(application.organization, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Text(application.email, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             Text("Community: ${application.proposed_community_name}", style = MaterialTheme.typography.bodyMedium, color = PrimaryBlue)
             Text(application.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+            if (isSaving) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text("Saving decision?", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             if (application.status == "PENDING") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onApprove,
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                        enabled = enabled,
+                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = WhiteSurface),
                         modifier = Modifier.weight(1f)
                     ) { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Approve") }
                     OutlinedButton(
                         onClick = onReject,
+                        enabled = enabled,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DangerRed),
                         modifier = Modifier.weight(1f)

@@ -502,9 +502,11 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
             )
         }
         composable(Destinations.HEAD_APPLICATIONS) {
+            val reviewingId by adminVm.reviewingId.collectAsStateWithLifecycle()
+            val approvalConflict by adminVm.approvalConflict.collectAsStateWithLifecycle()
             val apps by adminVm.applications.collectAsStateWithLifecycle()
             val isLoading by adminVm.isApplicationsLoading.collectAsStateWithLifecycle()
-            val errorMessage by adminVm.errorMessage.collectAsStateWithLifecycle()
+            val errorMessage by adminVm.applicationError.collectAsStateWithLifecycle()
             val actionMessage by adminVm.actionMessage.collectAsStateWithLifecycle()
             val approvalResult by adminVm.approvalResult.collectAsStateWithLifecycle()
             
@@ -514,13 +516,17 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
 
             HeadApplicationsScreen(
                 applications = apps,
+                reviewingId = reviewingId,
+                approvalConflict = approvalConflict,
+                onRetryAction = adminVm::retryApplicationAction,
+                onReplaceApproval = adminVm::replaceUnusedApproval,
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 actionMessage = actionMessage,
                 approvalResult = approvalResult,
                 onRefresh = adminVm::loadApplications,
-                onDismissError = adminVm::clearErrorMessage,
-                onApprove = adminVm::approveApplication,
+                onDismissError = adminVm::clearApplicationError,
+                onApprove = { adminVm.approveApplication(it) },
                 onReject = adminVm::rejectApplication,
                 onViewApprovedCommunity = {
                     adminVm.dismissApprovalResult()
