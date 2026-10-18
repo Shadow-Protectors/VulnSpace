@@ -102,11 +102,4 @@ fun getMemberNavItems(): List<NavItem> = listOf(
     )
 )
 
-fun getHeadNavItems(): List<NavItem> = getMemberNavItems() + listOf(
-    NavItem(
-        route = Destinations.HEAD_CONSOLE,
-        label = "Console",
-        selectedIcon = Icons.Filled.ManageAccounts,
-        unselectedIcon = Icons.Filled.ManageAccounts
-    )
-)
+fun getHeadNavItems(): List<NavItem> = getMemberNavItems()

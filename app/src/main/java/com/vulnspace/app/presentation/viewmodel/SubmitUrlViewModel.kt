@@ -23,22 +23,13 @@ enum class SubmitStep {
     PUBLISHED, FAILED, BLOCKED, NEEDS_REVIEW
 }
 
-data class ExtractedMetadata(
-    val title: String = "",
-    val description: String = "",
-    val category: String = "",
-    val organizer: String = "",
-    val registrationDeadline: String = "",
-    val startDate: String = "",
-    val endDate: String = "",
-    val mode: String = "",
-    val location: String = "",
-    val tags: String = "",
-    val safetyStatus: String = ""
-)
+typealias ExtractedMetadata = com.vulnspace.app.domain.model.ContentDraft
 
 data class SubmitUrlUiState(
     val url: String = "",
+    val communityId: String = "",
+    val manual: Boolean = false,
+    val editing: Boolean = false,
     val isUrlValid: Boolean = false,
     val step: SubmitStep = SubmitStep.IDLE,
     val contentId: String = "",
@@ -51,6 +42,19 @@ data class SubmitUrlUiState(
 class SubmitUrlViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(SubmitUrlUiState())
     val uiState: StateFlow<SubmitUrlUiState> = _uiState.asStateFlow()
+
+    fun startManual(communityId: String) {
+        _uiState.value = SubmitUrlUiState(communityId = communityId, manual = true, step = SubmitStep.PUBLISHED, metadata = ExtractedMetadata())
+    }
+    fun edit(content: com.vulnspace.app.domain.model.Content) {
+        _uiState.value = SubmitUrlUiState(
+            communityId = content.communityId, contentId = content.id, url = content.sourceUrl,
+            manual = true, editing = true, step = SubmitStep.PUBLISHED,
+            metadata = ExtractedMetadata(title = content.title, description = content.description.orEmpty(), category = content.category,
+                organizer = content.organizer.orEmpty(), registrationDeadline = content.registrationDeadline.orEmpty(),
+                startDate = content.startDate.orEmpty(), endDate = content.endDate.orEmpty(), tags = content.tags.joinToString(", "), safetyStatus = content.safetyStatus.orEmpty())
+        )
+    }
 
     fun onUrlChange(url: String) {
         val valid = url.startsWith("http://") || url.startsWith("https://")
@@ -74,7 +78,7 @@ class SubmitUrlViewModel : ViewModel() {
 
         viewModelScope.launch {
             try {
-                _uiState.update { it.copy(step = SubmitStep.URL_RECEIVED, errorMessage = null) }
+                _uiState.update { it.copy(communityId = communityId, step = SubmitStep.URL_RECEIVED, errorMessage = null) }
                 delay(300)
                 _uiState.update { it.copy(step = SubmitStep.CHECKING_FORMAT) }
                 delay(300)
@@ -123,7 +127,7 @@ class SubmitUrlViewModel : ViewModel() {
                 val metadata = ExtractedMetadata(
                     title = metaText("title"),
                     description = metaText("description"),
-                    category = metaText("category"),
+                    category = _uiState.value.selectedCategory,
                     organizer = metaText("organizer"),
                     safetyStatus = metaText("safety_status")
                 )
@@ -158,32 +162,20 @@ class SubmitUrlViewModel : ViewModel() {
     }
 
     fun confirmPublish(onSuccess: () -> Unit) {
-        val cid = _uiState.value.contentId
-        val currentMeta = _uiState.value.metadata
+        val current = _uiState.value
+        val metadata = current.metadata ?: return
+        if (current.isPublishing) return
         viewModelScope.launch {
             _uiState.update { it.copy(isPublishing = true, errorMessage = null) }
             try {
-                if (cid.isNotBlank() && currentMeta != null) {
-                    SupabaseApi.client.postgrest["content"].update(
-                        buildJsonObject {
-                            if (currentMeta.title.isNotBlank()) put("title", currentMeta.title)
-                            if (currentMeta.description.isNotBlank()) put("description", currentMeta.description)
-                            if (currentMeta.organizer.isNotBlank()) put("organizer", currentMeta.organizer)
-                            if (currentMeta.registrationDeadline.isNotBlank()) put("registration_deadline", currentMeta.registrationDeadline)
-                            if (currentMeta.startDate.isNotBlank()) put("start_at", currentMeta.startDate)
-                            if (currentMeta.endDate.isNotBlank()) put("end_at", currentMeta.endDate)
-                        }
-                    ) {
-                        filter {
-                            eq("id", cid)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                // Non-fatal if the edit update fails; the item is already published
-            } finally {
+                com.vulnspace.app.data.repository.ContentRepository().save(current.communityId, current.contentId, current.url, metadata)
                 reset()
                 onSuccess()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: IllegalArgumentException) {
+                _uiState.update { it.copy(isPublishing = false, errorMessage = e.message) }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isPublishing = false, errorMessage = "Could not save. Check dates, category and duplicate links, then retry.") }
             }
         }
     }

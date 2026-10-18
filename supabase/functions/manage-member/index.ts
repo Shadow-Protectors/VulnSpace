@@ -95,7 +95,7 @@ serve(async (req: Request) => {
 
     const { error: updateError } = await supabase
       .from("community_members")
-      .update({ status: "REMOVED" })
+      .update({ status: "REMOVED", voluntarily_left: false })
       .eq("id", target.id)
 
     if (updateError) {

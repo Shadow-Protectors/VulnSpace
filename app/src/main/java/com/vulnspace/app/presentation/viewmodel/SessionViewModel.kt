@@ -18,7 +18,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-class SessionViewModel : ViewModel() {
+class SessionViewModel(application: android.app.Application) : androidx.lifecycle.AndroidViewModel(application) {
 
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.LoadingSession)
     val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
@@ -31,6 +31,7 @@ class SessionViewModel : ViewModel() {
         viewModelScope.launch {
             _sessionState.value = SessionState.LoadingSession
             try {
+                SupabaseApi.client.auth.awaitInitialization()
                 val session = SupabaseApi.client.auth.currentSessionOrNull()
                 if (session == null) {
                     _sessionState.value = SessionState.Unauthenticated
@@ -170,6 +171,7 @@ class SessionViewModel : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             try {
+                com.vulnspace.app.notifications.PushNotifications.unbind(getApplication())
                 SupabaseApi.client.auth.signOut()
             } catch (_: Exception) { }
             _sessionState.value = SessionState.Unauthenticated

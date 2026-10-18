@@ -113,12 +113,16 @@ serve(async (req: Request) => {
     // ---- 4. Duplicate guard ----------------------------------------------------
     const { data: dupes } = await supabase
       .from("content")
-      .select("id")
+      .select("id,submitted_by,status,title,description,category,organizer,safety_status")
       .eq("community_id", communityId)
       .eq("source_url", rawUrl)
       .neq("status", "REMOVED")
       .limit(1)
 
+    if (dupes?.[0]?.submitted_by === user.id && dupes[0].status === "PROCESSING") {
+      const draft = dupes[0];
+      return new Response(JSON.stringify({ status: "PUBLISHED", content_id: draft.id, metadata: draft }), { headers });
+    }
     if (dupes && dupes.length > 0) {
       return new Response(JSON.stringify({
         error: "This link was already submitted to your community.",
@@ -225,7 +229,7 @@ serve(async (req: Request) => {
     const safetyStatus = isBlocked
       ? "BLOCKED"
       : (parsed.protocol === "http:" ? "NEEDS_REVIEW" : "LOW_RISK")
-    const newStatus = isBlocked ? "REMOVED" : "PUBLISHED"
+    const newStatus = isBlocked ? "REMOVED" : "PROCESSING"
 
     await supabase.from("content").update({
       title: title.slice(0, 200),

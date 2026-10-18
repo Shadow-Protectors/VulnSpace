@@ -144,6 +144,7 @@ private fun AuthNavGraph(
         composable(Destinations.WELCOME) {
             WelcomeScreen(
                 onJoinCommunity = { navController.navigate(Destinations.JOIN_COMMUNITY) },
+                onMemberLogin = { navController.navigate(Destinations.SIGN_IN) },
                 onApplyAsHead = { navController.navigate(Destinations.HEAD_APPLICATION_FORM) },
                 onHeadLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
                 onAdminLogin = { navController.navigate(Destinations.PLATFORM_ADMIN_LOGIN) },
@@ -190,19 +191,24 @@ private fun AuthNavGraph(
         }
         composable(Destinations.USERNAME_SETUP) { backStackEntry ->
             val inviteCode = backStackEntry.arguments?.getString("inviteCode") ?: ""
-            var username by remember { mutableStateOf("") }
+            var username by remember { mutableStateOf(SupabaseApi.client.auth.currentUserOrNull()?.email?.takeIf { it.endsWith("@members.vulnspace.invalid") }?.substringBefore("@") ?: "") }
+            var password by remember { mutableStateOf("") }
+            val needsCredentials = SupabaseApi.client.auth.currentUserOrNull()?.email.isNullOrBlank()
             val vm: UsernameSetupViewModel = viewModel()
             val isLoading by vm.isLoading.collectAsStateWithLifecycle()
             val error by vm.error.collectAsStateWithLifecycle()
             
             UsernameSetupScreen(
                 inviteCode = inviteCode,
+                password = password,
+                onPasswordChange = { password = it },
+                needsCredentials = needsCredentials,
                 username = username,
                 onUsernameChange = { username = it },
                 isLoading = isLoading,
                 errorMessage = error,
                 onSubmit = {
-                    vm.submit(inviteCode, username, onSuccess = onSessionResolved)
+                    vm.submit(inviteCode, username, password, onSuccess = onSessionResolved)
                 }
             )
         }
@@ -301,10 +307,30 @@ private fun MemberNavGraph(
     val navController = rememberNavController()
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
-    val feedViewModel: HomeFeedViewModel = viewModel()
-    val submitVm: SubmitUrlViewModel = viewModel()
+    val feedViewModel: HomeFeedViewModel = viewModel(key = "feed-$userId-$communityId")
+    val submitVm: SubmitUrlViewModel = viewModel(key = "submit-$userId-$communityId")
     val feedState by feedViewModel.uiState.collectAsStateWithLifecycle()
     val submitState by submitVm.uiState.collectAsStateWithLifecycle()
+
+    val notificationsVm: NotificationsViewModel = viewModel(key = "alerts-$userId")
+    val notificationsState by notificationsVm.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pushTarget by com.vulnspace.app.notifications.PushNotifications.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(userId) { com.vulnspace.app.notifications.PushNotifications.bind(context, userId) }
+    DisposableEffect(userId) {
+        notificationsVm.startRealtime()
+        notificationsVm.load()
+        onDispose { notificationsVm.stopRealtime() }
+    }
+    LaunchedEffect(pushTarget, userId) {
+        pushTarget?.let { target ->
+            if (target.userId == userId) {
+                notificationsVm.markRead(target.notificationId)
+                navController.navigate(target.contentId?.let { Destinations.contentDetail(it) } ?: Destinations.NOTIFICATIONS)
+            }
+            com.vulnspace.app.notifications.PushNotifications.pending.value = null
+        }
+    }
 
     // Load the real feed (and community name) as soon as the community is known
     LaunchedEffect(communityId) { feedViewModel.loadFeed(communityId) }
@@ -322,6 +348,7 @@ private fun MemberNavGraph(
             if (!isDetailScreen) {
                 BottomNavigationBar(
                     items = navItems,
+                    unreadCount = notificationsState.unreadCount,
                     currentRoute = currentRoute,
                     onNavigate = { route ->
                         navController.navigate(route) {
@@ -360,8 +387,8 @@ private fun MemberNavGraph(
                 SubmitUrlScreen(
                     state = submitState,
                     onUrlChange = submitVm::onUrlChange,
-                    onCategoryChange = submitVm::onCategoryChange,
                     onSubmit = { submitVm.submit(communityId) },
+                    onManual = { submitVm.startManual(communityId) },
                     onConfirmPublish = {
                         submitVm.confirmPublish {
                             feedViewModel.loadFeed(communityId)
@@ -387,6 +414,12 @@ private fun MemberNavGraph(
                     onBookmark = detailVm::toggleBookmark,
                     onReport = detailVm::report,
                     isHead = role == "COMMUNITY_HEAD",
+                    canEdit = detailState.content?.let { it.submittedBy == userId || role == "COMMUNITY_HEAD" } == true,
+                    error = detailState.error,
+                    reminderEnabled = detailState.reminderEnabled,
+                    reminderBusy = detailState.reminderBusy,
+                    onNotify = detailVm::toggleReminder,
+                    onEdit = { detailState.content?.let { submitVm.edit(it); navController.navigate(Destinations.SUBMIT_URL) } },
                     onRemoveContent = {
                         detailVm.removeContent {
                             feedViewModel.loadFeed(communityId)
@@ -415,8 +448,7 @@ private fun MemberNavGraph(
                 )
             }
             composable(Destinations.NOTIFICATIONS) {
-                val notificationsVm: NotificationsViewModel = viewModel()
-                val notificationsState by notificationsVm.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { notificationsVm.load() }
                 NotificationsScreen(
                     notifications = notificationsState.notifications,
                     isLoading = notificationsState.isLoading,
@@ -424,11 +456,33 @@ private fun MemberNavGraph(
                     errorMessage = notificationsState.errorMessage,
                     onRefresh = notificationsVm::load,
                     onMarkRead = notificationsVm::markRead,
+                    onOpenContent = { id -> navController.navigate(Destinations.contentDetail(id)) },
                     onMarkAllRead = notificationsVm::markAllRead
                 )
             }
+            composable("my_content") {
+                val ownVm: HomeFeedViewModel = viewModel()
+                val ownState by ownVm.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(communityId) { ownVm.loadFeed(communityId, ownOnly = true) }
+                HomeFeedScreen(
+                    state = ownState, communityName = "My content",
+                    onSearch = ownVm::onSearchChange, onCategorySelect = ownVm::onCategorySelect,
+                    onToggleEvents = ownVm::toggleEventsOnly, onToggleResources = ownVm::toggleResourcesOnly,
+                    onRefresh = ownVm::refresh, onBookmark = ownVm::toggleBookmark,
+                    onContentClick = { id -> navController.navigate(Destinations.contentDetail(id)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
             composable(Destinations.PROFILE) {
+                val profileVm: ProfileViewModel = viewModel()
+                val profileState by profileVm.uiState.collectAsStateWithLifecycle()
                 ProfileScreen(
+                    state = profileState,
+                    onSecure = profileVm::secure,
+                    onLeave = { profileVm.leave(communityId, onSignOut) },
+                    onManageCommunity = { navController.navigate(Destinations.HEAD_CONSOLE) },
+                    onAlerts = { navController.navigate(Destinations.NOTIFICATIONS) },
+                    onMyContent = { navController.navigate("my_content") },
                     username = username,
                     communityName = communityDisplayName,
                     role = role,

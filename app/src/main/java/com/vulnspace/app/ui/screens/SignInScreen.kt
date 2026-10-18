@@ -38,8 +38,7 @@ fun SignInScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             CyberTopBar(
-                title = "Sign In",
-                subtitle = "For Community Heads & Admins",
+                title = "Member login",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -59,9 +58,9 @@ fun SignInScreen(
                 OutlinedCyberTextField(
                     value = state.email,
                     onValueChange = onEmailChange,
-                    label = "Email address",
+                    label = "Username",
                     leadingIcon = Icons.Filled.Email,
-                    keyboardType = KeyboardType.Email,
+                    keyboardType = KeyboardType.Text,
                     enabled = !state.isLoading
                 )
 

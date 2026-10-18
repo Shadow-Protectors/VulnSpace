@@ -18,6 +18,9 @@ import com.vulnspace.app.ui.theme.*
 @Composable
 fun UsernameSetupScreen(
     inviteCode: String,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    needsCredentials: Boolean = true,
     username: String,
     onUsernameChange: (String) -> Unit,
     isLoading: Boolean,
@@ -47,7 +50,7 @@ fun UsernameSetupScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            Text("Choose your username", style = MaterialTheme.typography.headlineMedium, color = TextPrimary, textAlign = TextAlign.Center)
+            Text(if (needsCredentials) "Create your account" else "Join community", style = MaterialTheme.typography.headlineMedium, color = TextPrimary, textAlign = TextAlign.Center)
 
             Spacer(Modifier.height(8.dp))
 
@@ -79,13 +82,23 @@ fun UsernameSetupScreen(
                 color = TextSecondary
             )
 
+            if (needsCredentials) {
+                Spacer(Modifier.height(16.dp))
+                OutlinedCyberTextField(
+                    value = password, onValueChange = onPasswordChange,
+                    label = "Password", isPassword = true,
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                    enabled = !isLoading
+                )
+                Text("At least 12 characters", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
             Spacer(Modifier.height(32.dp))
 
             PrimaryCyberButton(
                 text = "Enter Community",
                 onClick = onSubmit,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = username.length >= 3,
+                enabled = username.length >= 3 && (!needsCredentials || password.length >= 12),
                 isLoading = isLoading,
                 leadingIcon = Icons.Filled.Check
             )

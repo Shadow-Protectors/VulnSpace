@@ -36,7 +36,9 @@ class HomeFeedViewModel : ViewModel() {
     private var allContent: List<Content> = emptyList()
     private var communityId: String = ""
 
-    fun loadFeed(communityId: String = this.communityId) {
+    private var ownOnly = false
+    fun loadFeed(communityId: String = this.communityId, ownOnly: Boolean = this.ownOnly) {
+        this.ownOnly = ownOnly
         if (communityId.isBlank()) return
         this.communityId = communityId
         viewModelScope.launch {
@@ -67,7 +69,7 @@ class HomeFeedViewModel : ViewModel() {
                     .select {
                         filter {
                             eq("community_id", communityId)
-                            eq("status", "PUBLISHED")
+                            if (ownOnly) { eq("submitted_by", uid ?: ""); neq("status", "REMOVED") } else eq("status", "PUBLISHED")
                         }
                         order("priority", Order.ASCENDING)
                         limit(200)

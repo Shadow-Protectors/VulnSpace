@@ -25,6 +25,12 @@ fun ContentDetailScreen(
     onBookmark: () -> Unit,
     onReport: () -> Unit,
     isHead: Boolean = false,
+    canEdit: Boolean = false,
+    reminderEnabled: Boolean = false,
+    reminderBusy: Boolean = false,
+    onNotify: () -> Unit = {},
+    error: String? = null,
+    onEdit: () -> Unit = {},
     onRemoveContent: () -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -70,6 +76,7 @@ fun ContentDetailScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 // Header card
                 CyberCard {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -127,6 +134,14 @@ fun ContentDetailScreen(
                     }
                 }
 
+                if (!isHead && content.contentType == "EVENT") {
+                    com.vulnspace.app.notifications.NotificationAccess()
+                    SecondaryCyberButton(text = if (reminderEnabled) "Turn off reminder" else "Notify me",
+                        onClick = onNotify, enabled = !reminderBusy && (reminderEnabled || !content.registrationDeadline.isNullOrBlank()),
+                        modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Notifications)
+                    if (content.registrationDeadline.isNullOrBlank()) Text("No registration deadline set", style = MaterialTheme.typography.bodySmall)
+                    else if (reminderEnabled) Text("24 hours and 1 hour before registration closes", style = MaterialTheme.typography.bodySmall)
+                }
                 // Open link button
                 if (content.sourceUrl.isNotBlank()) {
                     PrimaryCyberButton(
@@ -137,7 +152,8 @@ fun ContentDetailScreen(
                     )
                 }
 
-                if (isHead) {
+                if (canEdit) {
+                    SecondaryCyberButton(text = "Edit content", onClick = onEdit, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Edit)
                     Spacer(Modifier.height(4.dp))
                     OutlinedButton(
                         onClick = { showRemoveDialog = true },

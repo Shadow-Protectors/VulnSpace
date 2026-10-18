@@ -19,6 +19,8 @@ data class ContentDetailUiState(
     val isLoading: Boolean = false,
     val isBookmarked: Boolean = false,
     val error: String? = null,
+    val reminderEnabled: Boolean = false,
+    val reminderBusy: Boolean = false,
     val reported: Boolean = false
 )
 
@@ -56,10 +58,12 @@ class ContentDetailViewModel : ViewModel() {
                     } catch (_: Exception) { false }
                 } else false
 
+                val reminderEnabled = com.vulnspace.app.data.repository.ReminderRepository().enabled(contentId)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         content = content,
+                        reminderEnabled = reminderEnabled,
                         isBookmarked = isBookmarked,
                         error = if (content == null) "Content not found or not visible to you." else null
                     )
@@ -67,6 +71,20 @@ class ContentDetailViewModel : ViewModel() {
             } catch (_: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = "Could not load this content.") }
             }
+        }
+    }
+
+    fun toggleReminder() {
+        if (_uiState.value.reminderBusy) return
+        val enabled = !_uiState.value.reminderEnabled
+        viewModelScope.launch {
+            _uiState.update { it.copy(reminderBusy = true, error = null) }
+            try {
+                com.vulnspace.app.data.repository.ReminderRepository().set(contentId, enabled)
+                _uiState.update { it.copy(reminderEnabled = enabled) }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(error = "Could not update reminder. Check that the deadline is still upcoming.") }
+            } finally { _uiState.update { it.copy(reminderBusy = false) } }
         }
     }
 
@@ -119,13 +137,7 @@ class ContentDetailViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                SupabaseApi.client.postgrest["content"].update(
-                    mapOf("status" to "REMOVED")
-                ) {
-                    filter {
-                        eq("id", contentId)
-                    }
-                }
+                com.vulnspace.app.data.repository.ContentRepository().remove(contentId)
                 _uiState.update { it.copy(isLoading = false) }
                 onSuccess()
             } catch (e: Exception) {

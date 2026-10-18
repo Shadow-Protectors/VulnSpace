@@ -33,6 +33,7 @@ import com.vulnspace.app.ui.components.CyberCard
 @Composable
 fun WelcomeScreen(
     onJoinCommunity: () -> Unit,
+    onMemberLogin: () -> Unit,
     onApplyAsHead: () -> Unit,
     onHeadLogin: () -> Unit,
     onAdminLogin: () -> Unit,
@@ -176,6 +177,14 @@ fun WelcomeScreen(
 
                 Spacer(Modifier.height(16.dp))
             }
+
+            SecondaryCyberButton(
+                text = "Member login",
+                onClick = onMemberLogin,
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = Icons.Filled.Login
+            )
+            Spacer(Modifier.height(12.dp))
 
             // Primary CTA
             PrimaryCyberButton(

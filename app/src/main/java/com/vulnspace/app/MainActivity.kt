@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SupabaseApi.client.handleDeeplinks(intent)
+        com.vulnspace.app.notifications.PushNotifications.open(intent)
         setContent {
             VulnSpaceTheme {
                 Surface(
@@ -34,5 +35,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         SupabaseApi.client.handleDeeplinks(intent)
+        com.vulnspace.app.notifications.PushNotifications.open(intent)
     }
 }

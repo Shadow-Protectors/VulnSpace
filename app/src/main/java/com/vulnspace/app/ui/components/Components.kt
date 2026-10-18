@@ -174,7 +174,7 @@ fun CategoryChip(category: ContentCategory) {
 @Composable
 fun SafetyBadge(safetyStatus: String) {
     val (icon, color, bg, label) = when (safetyStatus.uppercase()) {
-        "LOW_RISK" -> Tuple4(Icons.Filled.VerifiedUser, SuccessGreen, SuccessBackground, "Safe")
+        "LOW_RISK" -> Tuple4(Icons.Filled.VerifiedUser, SuccessGreen, SuccessBackground, "Low risk")
         "NEEDS_REVIEW" -> Tuple4(Icons.Filled.Warning, WarningAmber, WarningBackground, "Review")
         "BLOCKED" -> Tuple4(Icons.Filled.Block, DangerRed, DangerBackground, "Blocked")
         else -> Tuple4(Icons.Filled.HelpOutline, TextDisabled, MutedGrayBg, "Unknown")
@@ -686,6 +686,7 @@ data class NavItem(
 @Composable
 fun BottomNavigationBar(
     items: List<NavItem>,
+    unreadCount: Int = 0,
     currentRoute: String?,
     onNavigate: (String) -> Unit
 ) {
@@ -704,10 +705,11 @@ fun BottomNavigationBar(
                 selected = selected,
                 onClick = { onNavigate(item.route) },
                 icon = {
-                    Icon(
-                        if (selected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.label
-                    )
+                    BadgedBox(badge = {
+                        if (item.label == "Alerts" && unreadCount > 0) Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
+                    }) {
+                        Icon(if (selected) item.selectedIcon else item.unselectedIcon, contentDescription = item.label)
+                    }
                 },
                 label = {
                     Text(

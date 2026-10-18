@@ -25,8 +25,8 @@ import com.vulnspace.app.ui.theme.*
 fun SubmitUrlScreen(
     state: SubmitUrlUiState,
     onUrlChange: (String) -> Unit,
-    onCategoryChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onManual: () -> Unit,
     onConfirmPublish: () -> Unit,
     onReset: () -> Unit,
     onMetadataChange: (ExtractedMetadata) -> Unit,
@@ -34,7 +34,7 @@ fun SubmitUrlScreen(
 ) {
     val clipboard: ClipboardManager = LocalClipboardManager.current
     val isAnalyzing = state.step != SubmitStep.IDLE && state.step != SubmitStep.PUBLISHED
-        && state.step != SubmitStep.FAILED && state.step != SubmitStep.BLOCKED
+        && state.step != SubmitStep.FAILED && state.step != SubmitStep.BLOCKED && state.step != SubmitStep.NEEDS_REVIEW
 
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column(
@@ -54,11 +54,15 @@ fun SubmitUrlScreen(
             HorizontalDivider(color = BlueBorder)
 
             Column(modifier = Modifier.padding(16.dp)) {
+                if (state.step == SubmitStep.IDLE || state.step == SubmitStep.FAILED) {
+                    SecondaryCyberButton(text = "Add manually", onClick = onManual, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Edit)
+                    Spacer(Modifier.height(16.dp))
+                }
                 // URL input
                 OutlinedCyberTextField(
                     value = state.url,
                     onValueChange = onUrlChange,
-                    label = "Link URL",
+                    label = if (state.manual) "Source URL (optional)" else "Link URL",
                     placeholder = "https://ctftime.org/event/...",
                     leadingIcon = Icons.Filled.Link,
                     trailingContent = {
@@ -77,14 +81,6 @@ fun SubmitUrlScreen(
 
                 Spacer(Modifier.height(12.dp))
 
-                Text(
-                    "Paste a CTF, hackathon, internship, resource, or documentation link. " +
-                    "The system will extract title, dates, organizer, and safety status automatically.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-
-                Spacer(Modifier.height(20.dp))
-
                 // Analysis progress
                 if (isAnalyzing) {
                     AnalysisProgressCard(step = state.step)
@@ -94,15 +90,14 @@ fun SubmitUrlScreen(
                 // Blocked result
                 if (state.step == SubmitStep.BLOCKED) {
                     BlockedUrlCard(onReset)
-                } else if (state.step == SubmitStep.PUBLISHED && state.metadata != null) {
+                } else if ((state.step == SubmitStep.PUBLISHED || state.step == SubmitStep.NEEDS_REVIEW) && state.metadata != null) {
                     MetadataPreviewCard(
                         metadata = state.metadata,
-                        onMetadataChange = onMetadataChange,
-                        sourceUrl = state.url
+                        onMetadataChange = onMetadataChange
                     )
                     Spacer(Modifier.height(16.dp))
                     PrimaryCyberButton(
-                        text = "Publish to Community",
+                        text = if (state.editing) "Save changes" else "Publish to community",
                         onClick = onConfirmPublish,
                         modifier = Modifier.fillMaxWidth(),
                         isLoading = state.isPublishing,
@@ -190,8 +185,7 @@ private fun BlockedUrlCard(onReset: () -> Unit) {
 @Composable
 private fun MetadataPreviewCard(
     metadata: ExtractedMetadata,
-    onMetadataChange: (ExtractedMetadata) -> Unit,
-    sourceUrl: String
+    onMetadataChange: (ExtractedMetadata) -> Unit
 ) {
     CyberCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -206,7 +200,8 @@ private fun MetadataPreviewCard(
                 value = metadata.title,
                 onValueChange = { onMetadataChange(metadata.copy(title = it)) },
                 label = "Title *",
-                leadingIcon = Icons.Filled.Title
+                leadingIcon = Icons.Filled.Title,
+                singleLine = false, maxLines = 3
             )
             OutlinedCyberTextField(
                 value = metadata.description,
@@ -215,33 +210,63 @@ private fun MetadataPreviewCard(
                 singleLine = false,
                 maxLines = 4
             )
+            var categoryMenu by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(metadata.category.ifBlank { "Choose category *" }.replace('_', ' '))
+                }
+                DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                    ContentCategory.entries.forEach { category ->
+                        DropdownMenuItem(text = { Text(category.name.replace('_', ' ')) }, onClick = {
+                            onMetadataChange(metadata.copy(category = category.name)); categoryMenu = false
+                        })
+                    }
+                }
+            }
+            OutlinedCyberTextField(value = metadata.tags, onValueChange = { onMetadataChange(metadata.copy(tags = it)) }, label = "Tags (comma-separated)")
             OutlinedCyberTextField(
                 value = metadata.organizer,
                 onValueChange = { onMetadataChange(metadata.copy(organizer = it)) },
                 label = "Organizer",
                 leadingIcon = Icons.Filled.Business
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedCyberTextField(
-                    value = metadata.registrationDeadline,
-                    onValueChange = { onMetadataChange(metadata.copy(registrationDeadline = it)) },
-                    label = "Registration Deadline",
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedCyberTextField(
-                    value = metadata.startDate,
-                    onValueChange = { onMetadataChange(metadata.copy(startDate = it)) },
-                    label = "Start Date",
-                    modifier = Modifier.weight(1f)
-                )
+            if (metadata.category in listOf("CTF", "HACKATHON", "INTERNSHIP", "CONFERENCE", "WORKSHOP")) {
+                DateTimeField(value = metadata.registrationDeadline, onChange = { onMetadataChange(metadata.copy(registrationDeadline = it)) }, label = "Registration deadline")
+                DateTimeField(value = metadata.startDate, onChange = { onMetadataChange(metadata.copy(startDate = it)) }, label = "Starts")
+                DateTimeField(value = metadata.endDate, onChange = { onMetadataChange(metadata.copy(endDate = it)) }, label = "Ends")
             }
-            OutlinedCyberTextField(
-                value = sourceUrl,
-                onValueChange = {},
-                label = "Source URL",
-                leadingIcon = Icons.Filled.Link,
-                enabled = false
-            )
+
+        }
+    }
+}
+
+@Composable
+private fun DateTimeField(value: String, onChange: (String) -> Unit, label: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val calendar = java.util.Calendar.getInstance()
+    if (value.isNotBlank()) runCatching {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+        format.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        calendar.time = format.parse(value.take(19))!!
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                android.app.DatePickerDialog(context, { _, year, month, day ->
+                    calendar.set(java.util.Calendar.YEAR, year); calendar.set(java.util.Calendar.MONTH, month); calendar.set(java.util.Calendar.DAY_OF_MONTH, day)
+                    android.app.TimePickerDialog(context, { _, hour, minute ->
+                        calendar.set(java.util.Calendar.HOUR_OF_DAY, hour); calendar.set(java.util.Calendar.MINUTE, minute)
+                        calendar.set(java.util.Calendar.SECOND, 0); calendar.set(java.util.Calendar.MILLISECOND, 0)
+                        val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+                        format.timeZone = java.util.TimeZone.getTimeZone("UTC"); onChange(format.format(calendar.time))
+                    }, calendar.get(java.util.Calendar.HOUR_OF_DAY), calendar.get(java.util.Calendar.MINUTE), false).show()
+                }, calendar.get(java.util.Calendar.YEAR), calendar.get(java.util.Calendar.MONTH), calendar.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            }) {
+                Icon(Icons.Default.CalendarMonth, null); Spacer(Modifier.width(8.dp))
+                Text(if (value.isBlank()) "Set date and time" else java.text.SimpleDateFormat("d MMM yyyy, h:mm a", java.util.Locale.getDefault()).format(calendar.time))
+            }
+            if (value.isNotBlank()) IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Close, contentDescription = "Clear $label") }
         }
     }
 }

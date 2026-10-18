@@ -38,7 +38,7 @@ class SignInViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 SupabaseApi.client.auth.signInWith(Email) {
-                    email = state.email
+                    email = com.vulnspace.app.data.repository.MemberAccountRepository.loginEmail(state.email)
                     password = state.password
                 }
                 _uiState.value = _uiState.value.copy(isLoading = false)
@@ -46,7 +46,7 @@ class SignInViewModel : ViewModel() {
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = e.message ?: "Invalid email or password"
+                    errorMessage = "Invalid username or password. Please try again."
                 )
             }
         }

@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.launch
 
 data class NotificationsUiState(
@@ -26,12 +28,14 @@ data class NotificationsUiState(
 
 class NotificationsViewModel : ViewModel() {
 
+    private var realtimeJob: kotlinx.coroutines.Job? = null
+    private var notificationChannel: io.github.jan.supabase.realtime.RealtimeChannel? = null
     private val _uiState = MutableStateFlow(NotificationsUiState())
     val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
 
     init {
         load()
-        subscribeToRealtime()
+        startRealtime()
     }
 
     fun load() {
@@ -79,7 +83,7 @@ class NotificationsViewModel : ViewModel() {
                     )
                 }
             } catch (e: Exception) {
-                android.util.Log.w("NotificationsViewModel", "Mark read failed: ${e.message}")
+                _uiState.update { it.copy(errorMessage = "Could not mark alert as read. Please retry.") }
             }
         }
     }
@@ -111,27 +115,40 @@ class NotificationsViewModel : ViewModel() {
                     )
                 }
             } catch (e: Exception) {
-                android.util.Log.w("NotificationsViewModel", "Mark all read failed: ${e.message}")
+                _uiState.update { it.copy(errorMessage = "Could not mark alerts as read. Please retry.") }
             }
         }
     }
 
-    private fun subscribeToRealtime() {
-        viewModelScope.launch {
+    fun startRealtime() {
+        if (realtimeJob?.isActive == true) return
+        realtimeJob = viewModelScope.launch {
             try {
                 val uid = SupabaseApi.client.auth.currentUserOrNull()?.id ?: return@launch
                 val channel = SupabaseApi.client.realtime.channel("user-notifications-$uid")
                 val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                     table = "notifications"
                 }
+                notificationChannel = channel
+                changes.onEach { load() }.launchIn(this)
                 channel.subscribe()
-                changes.collect {
-                    // Reload when notifications table changes for current user
-                    load()
-                }
             } catch (e: Exception) {
                 android.util.Log.w("NotificationsViewModel", "Realtime channel inactive: ${e.message}")
             }
         }
     }
+    fun stopRealtime() {
+        realtimeJob?.cancel()
+        realtimeJob = null
+        val channel = notificationChannel
+        notificationChannel = null
+        if (channel != null) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { SupabaseApi.client.realtime.removeChannel(channel) }
+        }
+    }
+    override fun onCleared() {
+        stopRealtime()
+        super.onCleared()
+    }
+
 }

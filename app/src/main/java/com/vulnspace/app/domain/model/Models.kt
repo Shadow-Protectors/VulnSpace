@@ -44,6 +44,7 @@ data class InviteLink(
 @Serializable
 data class AppNotification(
     val id: String,
+    @SerialName("content_id") val contentId: String? = null,
     @SerialName("recipient_user_id") val userId: String = "",
     @SerialName("application_id") val applicationId: String? = null,
     @SerialName("community_id") val communityId: String? = null,

@@ -28,6 +28,7 @@ fun NotificationsScreen(
     errorMessage: String? = null,
     onRefresh: () -> Unit = {},
     onMarkRead: (String) -> Unit = {},
+    onOpenContent: (String) -> Unit = {},
     onMarkAllRead: () -> Unit = {}
 ) {
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
@@ -47,6 +48,7 @@ fun NotificationsScreen(
                 }
             )
             HorizontalDivider(color = BlueBorder)
+            com.vulnspace.app.notifications.NotificationAccess()
 
             if (errorMessage != null) {
                 Card(
@@ -86,6 +88,7 @@ fun NotificationsScreen(
                     NotificationRow(
                         notification = notification,
                         onItemClick = {
+                            notification.contentId?.let(onOpenContent)
                             if (!notification.isRead) {
                                 onMarkRead(notification.id)
                             }
