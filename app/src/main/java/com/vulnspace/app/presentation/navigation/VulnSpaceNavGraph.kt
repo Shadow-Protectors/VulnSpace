@@ -640,6 +640,7 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
             CommunitiesScreen(
                 communities = communities,
                 isLoading = isLoading,
+                onRefresh = adminVm::loadCommunities,
                 onSuspend = adminVm::suspendCommunity,
                 onReactivate = adminVm::reactivateCommunity,
                 onBack = { navController.popBackStack() }
@@ -656,6 +657,7 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
             AuditLogsScreen(
                 logs = logs,
                 isLoading = isLoading,
+                onRefresh = adminVm::loadAuditLogs,
                 onBack = { navController.popBackStack() }
             )
         }

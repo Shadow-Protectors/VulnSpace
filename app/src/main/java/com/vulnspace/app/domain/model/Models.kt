@@ -61,10 +61,14 @@ data class AppNotification(
 @Serializable
 data class AuditLog(
     val id: String,
+    @SerialName("community_id") val communityId: String? = null,
     @SerialName("actor_id") val actorUserId: String = "",
     val actorUsername: String? = null,
+    val communityName: String? = null,
     val action: String,
     @SerialName("target_type") val target: String? = null,
+    @SerialName("target_id") val targetId: String? = null,
     val metadata: JsonElement? = null,
     @SerialName("created_at") val createdAt: String = ""
 )
+

@@ -25,11 +25,14 @@ import com.vulnspace.app.ui.theme.*
 
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.vulnspace.app.data.local.EncryptedTokenStorage
 import com.vulnspace.app.ui.components.CyberCard
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WelcomeScreen(
     onJoinCommunity: () -> Unit,
@@ -99,25 +102,26 @@ fun WelcomeScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                text = "Discover CTFs, hackathons, internships, and essential resources — curated by your community, available only to members.",
+                text = "Discover CTFs, hackathons, internships, and essential resources curated by your community, available only to members.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(24.dp))
 
             // Feature pills
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FeaturePill(icon = Icons.Filled.Key, text = "Invite-only")
                 FeaturePill(icon = Icons.Filled.VerifiedUser, text = "Safety-checked")
                 FeaturePill(icon = Icons.Filled.Bolt, text = "Real-time")
             }
 
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(28.dp))
 
             // Dedicated Status Tracker (Visible ONLY for applied Community Heads on this device)
             if (hasTrackedApplication) {
@@ -178,20 +182,21 @@ fun WelcomeScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
-            SecondaryCyberButton(
-                text = "Member login",
-                onClick = onMemberLogin,
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = Icons.Filled.Login
-            )
-            Spacer(Modifier.height(12.dp))
-
-            // Primary CTA
+            // Primary CTA: Join
             PrimaryCyberButton(
                 text = "Join a Community",
                 onClick = onJoinCommunity,
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = Icons.Filled.GroupAdd
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            SecondaryCyberButton(
+                text = "Member login",
+                onClick = onMemberLogin,
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = Icons.AutoMirrored.Filled.Login
             )
 
             Spacer(Modifier.height(12.dp))
@@ -209,10 +214,8 @@ fun WelcomeScreen(
                 text = "Community Head Login",
                 onClick = onHeadLogin,
                 modifier = Modifier.fillMaxWidth(),
-                leadingIcon = Icons.Filled.Login
+                leadingIcon = Icons.AutoMirrored.Filled.Login
             )
-
-            Spacer(Modifier.height(32.dp))
 
             Spacer(Modifier.height(32.dp))
         }
@@ -230,6 +233,13 @@ private fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, t
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(icon, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(14.dp))
-        Text(text = text, style = MaterialTheme.typography.labelSmall, color = PrimaryBlue, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = PrimaryBlue,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

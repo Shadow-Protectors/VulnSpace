@@ -258,10 +258,67 @@ class AdminViewModel : ViewModel() {
         viewModelScope.launch {
             _isAuditLogsLoading.value = true
             try {
-                val result = SupabaseApi.client.postgrest["audit_logs"]
+                val rawLogs = SupabaseApi.client.postgrest["audit_logs"]
                     .select()
                     .decodeList<AuditLog>()
-                _auditLogs.value = result.sortedByDescending { it.createdAt }
+
+                val actorIds = rawLogs.map { it.actorUserId }.filter { it.isNotBlank() }.distinct()
+                val communityIds = rawLogs.mapNotNull { it.communityId }.filter { it.isNotBlank() }.distinct()
+
+                val profileMap = try {
+                    if (actorIds.isNotEmpty()) {
+                        SupabaseApi.client.postgrest["profiles"]
+                            .select {
+                                filter {
+                                    isIn("id", actorIds)
+                                }
+                            }
+                            .decodeList<JsonObject>()
+                            .associate {
+                                val id = it["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val username = it["username"]?.jsonPrimitive?.contentOrNull
+                                id to username
+                            }
+                    } else emptyMap()
+                } catch (e: Exception) {
+                    android.util.Log.w("AdminViewModel", "Could not resolve actor profiles: ${e.message}")
+                    emptyMap()
+                }
+
+                val communityMap = try {
+                    if (communityIds.isNotEmpty()) {
+                        SupabaseApi.client.postgrest["communities"]
+                            .select {
+                                filter {
+                                    isIn("id", communityIds)
+                                }
+                            }
+                            .decodeList<JsonObject>()
+                            .associate {
+                                val id = it["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val name = it["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                id to name
+                            }
+                    } else emptyMap()
+                } catch (e: Exception) {
+                    android.util.Log.w("AdminViewModel", "Could not resolve community names: ${e.message}")
+                    emptyMap()
+                }
+
+                val currentUserId = SupabaseApi.client.auth.currentUserOrNull()?.id
+
+                val enrichedLogs = rawLogs.map { log ->
+                    val resolvedUsername = profileMap[log.actorUserId]
+                        ?: if (log.actorUserId == currentUserId) "You (Admin)" else null
+                    val resolvedCommunity = log.communityId?.let { communityMap[it] }
+
+                    log.copy(
+                        actorUsername = resolvedUsername,
+                        communityName = resolvedCommunity
+                    )
+                }
+
+                _auditLogs.value = enrichedLogs.sortedByDescending { it.createdAt }
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Audit logs query failed (sanitized)")
                 _errorMessage.value = sanitizeErrorMessage(e, "Unable to load audit logs.")
@@ -275,10 +332,32 @@ class AdminViewModel : ViewModel() {
         viewModelScope.launch {
             _isCommunitiesLoading.value = true
             try {
-                val result = SupabaseApi.client.postgrest["communities"]
+                val rawCommunities = SupabaseApi.client.postgrest["communities"]
                     .select()
                     .decodeList<Community>()
-                _communities.value = result.sortedByDescending { it.createdAt }
+
+                val activeMembers = try {
+                    SupabaseApi.client.postgrest["community_members"]
+                        .select {
+                            filter {
+                                eq("status", "ACTIVE")
+                            }
+                        }
+                        .decodeList<JsonObject>()
+                } catch (e: Exception) {
+                    android.util.Log.w("AdminViewModel", "Could not fetch member counts: ${e.message}")
+                    emptyList()
+                }
+
+                val memberCounts = activeMembers.groupingBy {
+                    it["community_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                }.eachCount()
+
+                val enrichedCommunities = rawCommunities.map { comm ->
+                    comm.copy(memberCount = memberCounts[comm.id] ?: 0)
+                }
+
+                _communities.value = enrichedCommunities.sortedByDescending { it.createdAt }
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Communities query failed (sanitized)")
                 _errorMessage.value = sanitizeErrorMessage(e, "Unable to load communities.")
@@ -439,18 +518,50 @@ class AdminViewModel : ViewModel() {
                 val user = SupabaseApi.client.auth.currentUserOrNull()
                 if (user != null) {
                     val channel = SupabaseApi.client.realtime.channel("admin-dashboard-channel")
-                    val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                    val appChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                         table = "head_applications"
                     }
+                    val auditChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "audit_logs"
+                    }
+                    val memberChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "community_members"
+                    }
+                    val communityChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "communities"
+                    }
                     channel.subscribe()
-                    changes.collect {
-                        loadDashboardStats()
-                        loadApplications()
-                        loadAuditLogs()
+
+                    launch {
+                        appChanges.collect {
+                            loadDashboardStats()
+                            loadApplications()
+                            loadAuditLogs()
+                        }
+                    }
+                    launch {
+                        auditChanges.collect {
+                            loadDashboardStats()
+                            loadAuditLogs()
+                            loadCommunities()
+                        }
+                    }
+                    launch {
+                        memberChanges.collect {
+                            loadDashboardStats()
+                            loadCommunities()
+                            loadAuditLogs()
+                        }
+                    }
+                    launch {
+                        communityChanges.collect {
+                            loadDashboardStats()
+                            loadCommunities()
+                        }
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("AdminViewModel", "Realtime subscription inactive or disconnected")
+                android.util.Log.w("AdminViewModel", "Realtime subscription inactive or disconnected: ${e.message}")
             }
         }
     }

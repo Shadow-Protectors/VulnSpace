@@ -22,6 +22,10 @@ import com.vulnspace.app.domain.model.Community
 import com.vulnspace.app.domain.model.HeadApplication
 import com.vulnspace.app.ui.components.*
 import com.vulnspace.app.ui.theme.*
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Admin Dashboard
@@ -526,6 +530,7 @@ private fun ApplicationCard(application: HeadApplication, isSaving: Boolean = fa
 fun CommunitiesScreen(
     communities: List<Community>,
     isLoading: Boolean,
+    onRefresh: () -> Unit = {},
     onSuspend: (String) -> Unit,
     onReactivate: (String) -> Unit,
     onBack: () -> Unit
@@ -534,26 +539,101 @@ fun CommunitiesScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column {
-            CyberTopBar(title = "Communities", subtitle = "${communities.size} total", navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } })
+            CyberTopBar(
+                title = "Communities",
+                subtitle = "${communities.size} total communities",
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = {
+                    IconButton(onClick = onRefresh, enabled = !isLoading) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh communities", tint = TextPrimary)
+                    }
+                }
+            )
             HorizontalDivider(color = BlueBorder)
 
-            if (isLoading) { LoadingState(modifier = Modifier.fillMaxSize()); return@Column }
-            if (communities.isEmpty()) { EmptyState(icon = Icons.Filled.Security, title = "No communities", message = "No communities have been created yet.", modifier = Modifier.fillMaxSize()); return@Column }
+            if (isLoading) {
+                LoadingState(modifier = Modifier.fillMaxSize())
+                return@Column
+            }
+            if (communities.isEmpty()) {
+                EmptyState(
+                    icon = Icons.Filled.Security,
+                    title = "No communities",
+                    message = "No communities have been created yet.",
+                    modifier = Modifier.fillMaxSize()
+                )
+                return@Column
+            }
 
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 items(communities, key = { it.id }) { community ->
                     CyberCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(community.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    community.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 StatusChip(if (community.status == "ACTIVE") ContentStatus.PUBLISHED else ContentStatus.ARCHIVED)
                             }
-                            if (community.description != null) Text(community.description, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                            Text("${community.memberCount} members", style = MaterialTheme.typography.labelSmall)
+
+                            if (!community.description.isNullOrBlank()) {
+                                Text(
+                                    community.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                    maxLines = 2
+                                )
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = LightBlue,
+                                border = BorderStroke(1.dp, BlueBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.PeopleAlt,
+                                        contentDescription = null,
+                                        tint = PrimaryBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (community.memberCount == 1) "1 active member" else "${community.memberCount} active members",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PrimaryBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
                             if (community.status == "ACTIVE") {
-                                SecondaryCyberButton(text = "Suspend", onClick = { actionTarget = community to true }, leadingIcon = Icons.Filled.PauseCircle)
+                                SecondaryCyberButton(
+                                    text = "Suspend",
+                                    onClick = { actionTarget = community to true },
+                                    leadingIcon = Icons.Filled.PauseCircle
+                                )
                             } else {
-                                PrimaryCyberButton(text = "Reactivate", onClick = { actionTarget = community to false }, leadingIcon = Icons.Filled.PlayCircle)
+                                PrimaryCyberButton(
+                                    text = "Reactivate",
+                                    onClick = { actionTarget = community to false },
+                                    leadingIcon = Icons.Filled.PlayCircle
+                                )
                             }
                         }
                     }
@@ -568,7 +648,10 @@ fun CommunitiesScreen(
             message = if (isSuspend) "Members of ${community.name} will lose access immediately." else "Members of ${community.name} will regain access.",
             confirmText = if (isSuspend) "Suspend" else "Reactivate",
             isDangerous = isSuspend,
-            onConfirm = { if (isSuspend) onSuspend(community.id) else onReactivate(community.id); actionTarget = null },
+            onConfirm = {
+                if (isSuspend) onSuspend(community.id) else onReactivate(community.id)
+                actionTarget = null
+            },
             onDismiss = { actionTarget = null }
         )
     }
@@ -578,31 +661,374 @@ fun CommunitiesScreen(
 // Audit Logs Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
+private data class AuditActionVisual(
+    val title: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val iconTint: androidx.compose.ui.graphics.Color,
+    val containerTint: androidx.compose.ui.graphics.Color
+)
+
+private fun resolveAuditVisual(action: String): AuditActionVisual {
+    return when (action.uppercase()) {
+        "MEMBER_REMOVED" -> AuditActionVisual(
+            title = "Member Removed",
+            icon = Icons.Outlined.PersonRemove,
+            iconTint = DangerRed,
+            containerTint = DangerRed.copy(alpha = 0.12f)
+        )
+        "MEMBER_JOINED" -> AuditActionVisual(
+            title = "Member Joined",
+            icon = Icons.Filled.PersonAdd,
+            iconTint = SuccessGreen,
+            containerTint = SuccessGreen.copy(alpha = 0.12f)
+        )
+        "COMMUNITY_HEAD_APPLICATION_APPROVED", "HEAD_APPLICATION_APPROVED" -> AuditActionVisual(
+            title = "Head Application Approved",
+            icon = Icons.Filled.CheckCircle,
+            iconTint = SuccessGreen,
+            containerTint = SuccessGreen.copy(alpha = 0.12f)
+        )
+        "COMMUNITY_HEAD_APPLICATION_REJECTED", "HEAD_APPLICATION_REJECTED" -> AuditActionVisual(
+            title = "Head Application Rejected",
+            icon = Icons.Filled.Cancel,
+            iconTint = DangerRed,
+            containerTint = DangerRed.copy(alpha = 0.12f)
+        )
+        "HEAD_APPLICATION_SUBMITTED" -> AuditActionVisual(
+            title = "Application Submitted",
+            icon = Icons.Filled.Description,
+            iconTint = PrimaryBlue,
+            containerTint = LightBlue
+        )
+        "UNCLAIMED_HEAD_APPROVAL_REPLACED" -> AuditActionVisual(
+            title = "Unused Approval Replaced",
+            icon = Icons.Filled.SwapHoriz,
+            iconTint = WarningAmber,
+            containerTint = WarningAmber.copy(alpha = 0.12f)
+        )
+        "COMMUNITY_CREATED" -> AuditActionVisual(
+            title = "Community Created",
+            icon = Icons.Filled.Security,
+            iconTint = PrimaryBlue,
+            containerTint = LightBlue
+        )
+        "COMMUNITY_SUSPENDED" -> AuditActionVisual(
+            title = "Community Suspended",
+            icon = Icons.Filled.PauseCircle,
+            iconTint = WarningAmber,
+            containerTint = WarningAmber.copy(alpha = 0.12f)
+        )
+        "COMMUNITY_REACTIVATED" -> AuditActionVisual(
+            title = "Community Reactivated",
+            icon = Icons.Filled.PlayCircle,
+            iconTint = SuccessGreen,
+            containerTint = SuccessGreen.copy(alpha = 0.12f)
+        )
+        "CONTENT_REMOVED" -> AuditActionVisual(
+            title = "Content Removed",
+            icon = Icons.Filled.Delete,
+            iconTint = DangerRed,
+            containerTint = DangerRed.copy(alpha = 0.12f)
+        )
+        "INVITE_CODE_GENERATED" -> AuditActionVisual(
+            title = "Invite Code Created",
+            icon = Icons.Filled.Key,
+            iconTint = PrimaryBlue,
+            containerTint = LightBlue
+        )
+        "INVITE_CODE_REVOKED" -> AuditActionVisual(
+            title = "Invite Code Revoked",
+            icon = Icons.Filled.KeyOff,
+            iconTint = DangerRed,
+            containerTint = DangerRed.copy(alpha = 0.12f)
+        )
+        else -> AuditActionVisual(
+            title = action.replace("_", " ").lowercase().split(" ")
+                .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } },
+            icon = Icons.Filled.History,
+            iconTint = TextSecondary,
+            containerTint = TextSecondary.copy(alpha = 0.12f)
+        )
+    }
+}
+
 @Composable
 fun AuditLogsScreen(
     logs: List<AuditLog>,
     isLoading: Boolean,
+    onRefresh: () -> Unit = {},
     onBack: () -> Unit
 ) {
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Members", "Applications", "Communities")
+
+    val filteredLogs = remember(logs, selectedCategory) {
+        when (selectedCategory) {
+            "Members" -> logs.filter { it.action.contains("MEMBER", ignoreCase = true) }
+            "Applications" -> logs.filter {
+                it.action.contains("APPLICATION", ignoreCase = true) ||
+                        it.action.contains("APPROVAL", ignoreCase = true)
+            }
+            "Communities" -> logs.filter {
+                it.action.contains("COMMUNITY", ignoreCase = true) &&
+                        !it.action.contains("APPLICATION", ignoreCase = true)
+            }
+            else -> logs
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column {
-            CyberTopBar(title = "Audit Logs", navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } })
+            CyberTopBar(
+                title = "Audit Logs",
+                subtitle = "${logs.size} recorded events",
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = {
+                    IconButton(onClick = onRefresh, enabled = !isLoading) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh audit logs", tint = TextPrimary)
+                    }
+                }
+            )
             HorizontalDivider(color = BlueBorder)
 
-            if (isLoading) { LoadingState(modifier = Modifier.fillMaxSize()); return@Column }
-            if (logs.isEmpty()) { EmptyState(icon = Icons.Filled.AccessTime, title = "No audit events", message = "Administrative actions will be recorded here.", modifier = Modifier.fillMaxSize()); return@Column }
+            // Category Filter Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                categories.forEach { category ->
+                    val isSelected = selectedCategory == category
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedCategory = category },
+                        label = { Text(category, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryBlue,
+                            selectedLabelColor = WhiteSurface,
+                            containerColor = WhiteSurface,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = BlueBorder,
+                            selectedBorderColor = PrimaryBlue
+                        )
+                    )
+                }
+            }
 
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(logs, key = { it.id }) { log ->
-                    CyberCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(log.action, style = MaterialTheme.typography.titleMedium)
-                                Text(log.createdAt.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            if (isLoading) {
+                LoadingState(modifier = Modifier.fillMaxSize())
+                return@Column
+            }
+
+            if (filteredLogs.isEmpty()) {
+                EmptyState(
+                    icon = Icons.Filled.AccessTime,
+                    title = if (logs.isEmpty()) "No audit events" else "No matching events",
+                    message = if (logs.isEmpty()) "Administrative and moderation actions will appear here." else "No audit events found for category '$selectedCategory'.",
+                    modifier = Modifier.fillMaxSize()
+                )
+                return@Column
+            }
+
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(filteredLogs, key = { it.id }) { log ->
+                    AuditLogCard(log = log)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuditLogCard(log: AuditLog) {
+    val visual = resolveAuditVisual(log.action)
+    val metaObj = log.metadata as? JsonObject
+
+    CyberCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Header Row: Visual Icon, Title, and Timestamp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(visual.containerTint, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = visual.icon,
+                            contentDescription = visual.title,
+                            tint = visual.iconTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = visual.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        val formattedDate = log.createdAt.take(16).replace("T", " ")
+                        if (formattedDate.isNotBlank()) {
+                            Text(
+                                text = formattedDate,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Community Badge if present
+            if (!log.communityName.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = LightBlue,
+                    border = BorderStroke(1.dp, BlueBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.Security, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(13.dp))
+                        Text(
+                            text = log.communityName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PrimaryBlue,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Actor Row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Filled.AccountCircle,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                val actorLabel = when {
+                    !log.actorUsername.isNullOrBlank() -> "@${log.actorUsername}"
+                    log.actorUserId.isNotBlank() -> "User #${log.actorUserId.take(8)}"
+                    else -> "System"
+                }
+                Text(
+                    text = "Actor: $actorLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+
+            // Structured Details / Metadata Section
+            when (log.action.uppercase()) {
+                "MEMBER_REMOVED" -> {
+                    val removedUsername = metaObj?.get("removed_username")?.jsonPrimitive?.contentOrNull
+                    val removedUserId = metaObj?.get("removed_user_id")?.jsonPrimitive?.contentOrNull
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = DangerRed.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.PersonOff, contentDescription = null, tint = DangerRed, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "Removed Member: @${removedUsername ?: removedUserId?.take(8) ?: "Unknown"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DangerRed,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+                "COMMUNITY_HEAD_APPLICATION_REJECTED", "HEAD_APPLICATION_REJECTED" -> {
+                    val reason = metaObj?.get("rejection_reason")?.jsonPrimitive?.contentOrNull
+                        ?: metaObj?.get("reason")?.jsonPrimitive?.contentOrNull
+                    if (!reason.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = DangerRed.copy(alpha = 0.06f),
+                            border = BorderStroke(1.dp, DangerRed.copy(alpha = 0.2f))
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Rejection reason:", style = MaterialTheme.typography.labelSmall, color = DangerRed, fontWeight = FontWeight.SemiBold)
+                                Text(reason, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                             }
-                            Text("Actor: @${log.actorUsername ?: log.actorUserId}", style = MaterialTheme.typography.bodyMedium)
-                            if (log.target != null) Text("Target: ${log.target}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                            if (log.metadata != null) Text(log.metadata.toString(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                    }
+                }
+                "UNCLAIMED_HEAD_APPROVAL_REPLACED" -> {
+                    val replacementId = metaObj?.get("replacement_application_id")?.jsonPrimitive?.contentOrNull
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = WarningAmber.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.3f))
+                    ) {
+                        Text(
+                            text = "Unclaimed grant replaced by new application (${replacementId?.take(8) ?: ""})",
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningAmber,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                else -> {
+                    if (metaObj != null && metaObj.isNotEmpty()) {
+                        val meaningfulEntries = metaObj.entries.filterNot { (k, _) ->
+                            k in listOf("actor_id", "community_id", "user_id", "id")
+                        }
+                        if (meaningfulEntries.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(LightBlue.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                meaningfulEntries.forEach { (key, value) ->
+                                    val cleanKey = key.replace("_", " ").split(" ")
+                                        .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                                    val cleanValue = value.jsonPrimitive.contentOrNull ?: value.toString()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("$cleanKey:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        Text(cleanValue, style = MaterialTheme.typography.labelSmall, color = TextPrimary, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

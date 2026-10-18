@@ -192,32 +192,121 @@ private fun InviteCodeCard(
 ) {
     val isActive = code.isActive
     CyberCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = code.tokenHash,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = if (isActive) PrimaryBlue else TextDisabled
                 )
-                StatusChip(if (isActive) ContentStatus.PUBLISHED else ContentStatus.ARCHIVED)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Filled.PeopleAlt, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
-                Text("${code.usedCount}${if (code.maxUses != null) "/${code.maxUses}" else ""} uses", style = MaterialTheme.typography.labelMedium)
-                if (code.expiresAt != null) {
-                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
-                    Text("Expires ${code.expiresAt}", style = MaterialTheme.typography.labelMedium)
+
+                val (statusLabel, statusBg, statusColor) = when {
+                    code.revokedAt != null -> Triple("REVOKED", DangerBackground, DangerRed)
+                    code.maxUses != null && code.usedCount >= code.maxUses -> Triple("EXHAUSTED", WarningBackground, WarningAmber)
+                    isActive -> Triple("ACTIVE", SuccessBackground, SuccessGreen)
+                    else -> Triple("ARCHIVED", MutedGrayBg, MutedGray)
+                }
+                Box(
+                    modifier = Modifier
+                        .background(statusBg, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
+
+            val memberCountText = when {
+                code.maxUses != null -> "${code.usedCount} of ${code.maxUses} members joined"
+                code.usedCount == 1 -> "1 member joined"
+                else -> "${code.usedCount} members joined"
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Filled.PeopleAlt,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = memberCountText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                if (code.expiresAt != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        Icons.Filled.Schedule,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Expires ${code.expiresAt}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+
             if (isActive) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryCyberButton(text = "Copy", onClick = onCopy, leadingIcon = Icons.Filled.ContentCopy)
-                    SecondaryCyberButton(text = "Share", onClick = onShare, leadingIcon = Icons.Filled.Share)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onCopy,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BlueBorder)
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Copy", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    OutlinedButton(
+                        onClick = onShare,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BlueBorder)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Share", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+
                     OutlinedButton(
                         onClick = onRevoke,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DangerRed)
-                    ) { Text("Revoke") }
+                    ) {
+                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Revoke", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
