@@ -24,10 +24,13 @@ fun ContentDetailScreen(
     isBookmarked: Boolean,
     onBookmark: () -> Unit,
     onReport: () -> Unit,
+    isHead: Boolean = false,
+    onRemoveContent: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
     var showOpenLinkDialog by remember { mutableStateOf(false) }
+    var showRemoveDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column {
@@ -133,6 +136,20 @@ fun ContentDetailScreen(
                         leadingIcon = Icons.Filled.OpenInBrowser
                     )
                 }
+
+                if (isHead) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showRemoveDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DangerRed),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DangerRed),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = DangerRed)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Remove from Community")
+                    }
+                }
             }
         }
     }
@@ -149,6 +166,21 @@ fun ContentDetailScreen(
                 content?.sourceUrl?.let { uriHandler.openUri(it) }
             },
             onDismiss = { showOpenLinkDialog = false }
+        )
+    }
+
+    if (showRemoveDialog) {
+        ConfirmationDialog(
+            title = "Remove Content",
+            message = "Are you sure you want to remove \"${content?.title}\" from the community feed?",
+            confirmText = "Remove",
+            cancelText = "Cancel",
+            isDangerous = true,
+            onConfirm = {
+                showRemoveDialog = false
+                onRemoveContent()
+            },
+            onDismiss = { showRemoveDialog = false }
         )
     }
 }

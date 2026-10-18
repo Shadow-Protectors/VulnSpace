@@ -28,9 +28,20 @@ class HeadConsoleViewModel : ViewModel() {
     private var communityId: String = ""
 
     fun initialize(communityId: String) {
-        if (this.communityId == communityId) return
         this.communityId = communityId
         loadCodes()
+    }
+
+    private suspend fun fetchCodesInternal() {
+        val result = SupabaseApi.client.postgrest["invite_links"]
+            .select {
+                filter {
+                    eq("community_id", communityId)
+                }
+            }
+            .decodeList<InviteLink>()
+
+        _codes.value = result.sortedByDescending { it.createdAt }
     }
 
     fun loadCodes() {
@@ -39,15 +50,7 @@ class HeadConsoleViewModel : ViewModel() {
             _isLoading.value = true
             _errorMessage.value = null
             try {
-                val result = SupabaseApi.client.postgrest["invite_links"]
-                    .select {
-                        filter {
-                            eq("community_id", communityId)
-                        }
-                    }
-                    .decodeList<InviteLink>()
-
-                _codes.value = result.sortedByDescending { it.createdAt }
+                fetchCodesInternal()
             } catch (e: Exception) {
                 _errorMessage.value = extractFriendlyError(e, "Could not load invite codes.")
             } finally {
@@ -68,9 +71,10 @@ class HeadConsoleViewModel : ViewModel() {
                         put("community_id", communityId)
                     }
                 )
-                loadCodes()
+                fetchCodesInternal()
             } catch (e: Exception) {
                 _errorMessage.value = extractFriendlyError(e, "Could not create an invite code.")
+            } finally {
                 _isLoading.value = false
             }
         }
@@ -89,9 +93,10 @@ class HeadConsoleViewModel : ViewModel() {
                         put("link_id", codeId)
                     }
                 )
-                loadCodes()
+                fetchCodesInternal()
             } catch (e: Exception) {
                 _errorMessage.value = extractFriendlyError(e, "Could not revoke the invite code.")
+            } finally {
                 _isLoading.value = false
             }
         }

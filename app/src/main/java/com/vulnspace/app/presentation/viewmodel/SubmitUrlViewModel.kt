@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.vulnspace.app.data.supabase.SupabaseApi
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -40,6 +41,8 @@ data class SubmitUrlUiState(
     val url: String = "",
     val isUrlValid: Boolean = false,
     val step: SubmitStep = SubmitStep.IDLE,
+    val contentId: String = "",
+    val isPublishing: Boolean = false,
     val metadata: ExtractedMetadata? = null,
     val errorMessage: String? = null,
     val selectedCategory: String = ""
@@ -109,6 +112,7 @@ class SubmitUrlViewModel : ViewModel() {
 
                 val json = try { Json.parseToJsonElement(responseText).jsonObject } catch (_: Exception) { null }
                 val resultStatus = json?.get("status")?.jsonPrimitive?.contentOrNull ?: "PUBLISHED"
+                val contentId = json?.get("content_id")?.jsonPrimitive?.contentOrNull ?: ""
                 val meta = json?.get("metadata")
                 val metaObj = try { meta?.jsonObject } catch (_: Exception) { null }
                 fun metaText(key: String) = metaObj?.get(key)?.jsonPrimitive?.contentOrNull ?: ""
@@ -133,6 +137,7 @@ class SubmitUrlViewModel : ViewModel() {
                 _uiState.update {
                     it.copy(
                         step = finalStep,
+                        contentId = contentId,
                         metadata = metadata,
                         errorMessage = if (finalStep == SubmitStep.BLOCKED)
                             "This link was blocked by the safety check." else null
@@ -148,6 +153,37 @@ class SubmitUrlViewModel : ViewModel() {
                         else "Could not process the link. Please try again."
                     )
                 }
+            }
+        }
+    }
+
+    fun confirmPublish(onSuccess: () -> Unit) {
+        val cid = _uiState.value.contentId
+        val currentMeta = _uiState.value.metadata
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPublishing = true, errorMessage = null) }
+            try {
+                if (cid.isNotBlank() && currentMeta != null) {
+                    SupabaseApi.client.postgrest["content"].update(
+                        buildJsonObject {
+                            if (currentMeta.title.isNotBlank()) put("title", currentMeta.title)
+                            if (currentMeta.description.isNotBlank()) put("description", currentMeta.description)
+                            if (currentMeta.organizer.isNotBlank()) put("organizer", currentMeta.organizer)
+                            if (currentMeta.registrationDeadline.isNotBlank()) put("registration_deadline", currentMeta.registrationDeadline)
+                            if (currentMeta.startDate.isNotBlank()) put("start_at", currentMeta.startDate)
+                            if (currentMeta.endDate.isNotBlank()) put("end_at", currentMeta.endDate)
+                        }
+                    ) {
+                        filter {
+                            eq("id", cid)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Non-fatal if the edit update fails; the item is already published
+            } finally {
+                reset()
+                onSuccess()
             }
         }
     }

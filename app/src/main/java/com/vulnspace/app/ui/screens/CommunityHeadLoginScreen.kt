@@ -55,49 +55,7 @@ fun CommunityHeadLoginScreen(
                             fontWeight = FontWeight.Bold
                         )
 
-                        // 1. Primary Action: Continue with Google
-                        SecondaryCyberButton(
-                            text = "Continue with Google",
-                            onClick = {
-                                vm.signInWithGoogle(
-                                    idToken = null,
-                                    onForceCreatePassword = onForceCreatePassword,
-                                    onSuccess = onSuccess
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !state.isGoogleLoading && !state.isLoading,
-                            leadingIcon = Icons.Filled.AccountCircle
-                        )
-
-                        if (state.isGoogleLoading) {
-                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    color = PrimaryBlue,
-                                    strokeWidth = 2.dp
-                                )
-                            }
-                        }
-
-                        // Divider with OR
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = BlueBorder)
-                            Text(
-                                text = "OR",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            )
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = BlueBorder)
-                        }
-
-                        // 2. Secondary Action: Sign in with email and password
+                        // Sign in with email and password or email code
                         OutlinedCyberTextField(
                             value = state.email,
                             onValueChange = vm::onEmailChange,
@@ -117,13 +75,13 @@ fun CommunityHeadLoginScreen(
                             text = if (state.resendSeconds > 0) "Resend in ${state.resendSeconds}s" else "Send email code",
                             onClick = vm::sendEmailCode,
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = state.email.isNotBlank() && !state.isLoading && !state.isGoogleLoading && state.resendSeconds == 0
+                            enabled = state.email.isNotBlank() && !state.isLoading && state.resendSeconds == 0
                         )
                         PrimaryCyberButton(
                             text = "Verify code & continue",
                             onClick = { vm.verifyEmailCode(onForceCreatePassword, onSuccess) },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = state.email.isNotBlank() && state.code.length in 6..10 && !state.isLoading && !state.isGoogleLoading
+                            enabled = state.email.isNotBlank() && state.code.length in 6..10 && !state.isLoading
                         )
                         state.infoMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PrimaryBlue) }
                         HorizontalDivider(color = BlueBorder)
@@ -151,7 +109,7 @@ fun CommunityHeadLoginScreen(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = state.email.isNotBlank() && state.password.isNotBlank() && !state.isLoading && !state.isGoogleLoading,
+                            enabled = state.email.isNotBlank() && state.password.isNotBlank() && !state.isLoading,
                             isLoading = state.isLoading,
                             leadingIcon = Icons.Filled.Login
                         )

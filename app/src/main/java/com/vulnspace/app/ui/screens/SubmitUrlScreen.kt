@@ -27,6 +27,7 @@ fun SubmitUrlScreen(
     onUrlChange: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onConfirmPublish: () -> Unit,
     onReset: () -> Unit,
     onMetadataChange: (ExtractedMetadata) -> Unit,
     onBack: () -> Unit
@@ -93,11 +94,7 @@ fun SubmitUrlScreen(
                 // Blocked result
                 if (state.step == SubmitStep.BLOCKED) {
                     BlockedUrlCard(onReset)
-                    return@Column
-                }
-
-                // Extracted metadata preview
-                if (state.step == SubmitStep.PUBLISHED && state.metadata != null) {
+                } else if (state.step == SubmitStep.PUBLISHED && state.metadata != null) {
                     MetadataPreviewCard(
                         metadata = state.metadata,
                         onMetadataChange = onMetadataChange,
@@ -106,8 +103,10 @@ fun SubmitUrlScreen(
                     Spacer(Modifier.height(16.dp))
                     PrimaryCyberButton(
                         text = "Publish to Community",
-                        onClick = { /* Confirm publish */ },
+                        onClick = onConfirmPublish,
                         modifier = Modifier.fillMaxWidth(),
+                        isLoading = state.isPublishing,
+                        enabled = !state.isPublishing,
                         leadingIcon = Icons.Filled.Publish
                     )
                     Spacer(Modifier.height(8.dp))

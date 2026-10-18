@@ -102,9 +102,11 @@ fun InviteCodeManagementScreen(
     errorMessage: String? = null,
     onGenerateCode: () -> Unit,
     onRevokeCode: (String) -> Unit,
+    onRefresh: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     var codeToRevoke by remember { mutableStateOf<InviteLink?>(null) }
 
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
@@ -113,6 +115,9 @@ fun InviteCodeManagementScreen(
                 title = "Invite Codes",
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
                 actions = {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh codes")
+                    }
                     IconButton(onClick = onGenerateCode) {
                         Icon(Icons.Filled.Add, contentDescription = "Generate code")
                     }
@@ -147,6 +152,10 @@ fun InviteCodeManagementScreen(
                 items(codes, key = { it.id }) { code ->
                     InviteCodeCard(
                         code = code,
+                        onCopy = {
+                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(code.tokenHash))
+                            android.widget.Toast.makeText(context, "Invite code copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                        },
                         onShare = {
                             val shareIntent = Intent().apply {
                                 action = Intent.ACTION_SEND
@@ -175,7 +184,12 @@ fun InviteCodeManagementScreen(
 }
 
 @Composable
-private fun InviteCodeCard(code: InviteLink, onShare: () -> Unit, onRevoke: () -> Unit) {
+private fun InviteCodeCard(
+    code: InviteLink,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onRevoke: () -> Unit
+) {
     val isActive = code.isActive
     CyberCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,6 +211,7 @@ private fun InviteCodeCard(code: InviteLink, onShare: () -> Unit, onRevoke: () -
             }
             if (isActive) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryCyberButton(text = "Copy", onClick = onCopy, leadingIcon = Icons.Filled.ContentCopy)
                     SecondaryCyberButton(text = "Share", onClick = onShare, leadingIcon = Icons.Filled.Share)
                     OutlinedButton(
                         onClick = onRevoke,
@@ -221,6 +236,7 @@ fun MemberManagementScreen(
     errorMessage: String? = null,
     onSearch: (String) -> Unit,
     onRemoveMember: (String) -> Unit,
+    onRefresh: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var memberToRemove by remember { mutableStateOf<Member?>(null) }
@@ -230,7 +246,12 @@ fun MemberManagementScreen(
             CyberTopBar(
                 title = "Members",
                 subtitle = "${members.size} active",
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } }
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh members")
+                    }
+                }
             )
             HorizontalDivider(color = BlueBorder)
 

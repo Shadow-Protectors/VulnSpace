@@ -48,7 +48,7 @@ fun CreateHeadPasswordScreen(
                         )
 
                         Text(
-                            text = "Set a password so you can sign in with either Google OAuth or email and password going forward.",
+                            text = "Set a permanent password so you can sign in directly with your email and password going forward.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )

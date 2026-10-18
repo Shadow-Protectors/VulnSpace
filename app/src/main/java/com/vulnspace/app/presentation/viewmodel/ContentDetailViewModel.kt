@@ -113,4 +113,24 @@ class ContentDetailViewModel : ViewModel() {
             }
         }
     }
+
+    fun removeContent(onSuccess: () -> Unit) {
+        if (contentId.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            try {
+                SupabaseApi.client.postgrest["content"].update(
+                    mapOf("status" to "REMOVED")
+                ) {
+                    filter {
+                        eq("id", contentId)
+                    }
+                }
+                _uiState.update { it.copy(isLoading = false) }
+                onSuccess()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoading = false, error = "Could not remove content. Try again.") }
+            }
+        }
+    }
 }

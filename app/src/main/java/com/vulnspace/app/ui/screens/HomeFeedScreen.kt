@@ -33,7 +33,8 @@ fun HomeFeedScreen(
     onRefresh: () -> Unit,
     onContentClick: (String) -> Unit,
     onBookmark: (String) -> Unit,
-    communityName: String
+    communityName: String,
+    onBack: (() -> Unit)? = null
 ) {
     val pullState = rememberPullToRefreshState()
     if (pullState.isRefreshing) {
@@ -61,8 +62,14 @@ fun HomeFeedScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Shield, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = PrimaryBlue)
+                            }
+                        } else {
+                            Icon(Icons.Filled.Shield, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(communityName.ifBlank { "Community" }, style = MaterialTheme.typography.titleMedium, color = PrimaryBlue)
                     }
                     Spacer(Modifier.height(10.dp))

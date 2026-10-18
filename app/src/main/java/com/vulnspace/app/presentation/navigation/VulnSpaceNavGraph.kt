@@ -1,5 +1,7 @@
 package com.vulnspace.app.presentation.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -131,7 +133,14 @@ private fun AuthNavGraph(
     startDestination: String = Destinations.WELCOME
 ) {
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = startDestination) {
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None }
+    ) {
         composable(Destinations.WELCOME) {
             WelcomeScreen(
                 onJoinCommunity = { navController.navigate(Destinations.JOIN_COMMUNITY) },
@@ -236,13 +245,14 @@ private fun AuthNavGraph(
             )
         }
         composable(Destinations.COMMUNITY_SETUP) {
-            HeadApplicationStatusScreen(
-                onEmailLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
-                onClaimSuccess = onSessionResolved,
-                onBack = { 
-                    navController.navigate(Destinations.WELCOME) {
-                        popUpTo(Destinations.WELCOME) { inclusive = true }
-                    }
+            val setupVm: CommunitySetupViewModel = viewModel()
+            val isLoading by setupVm.isLoading.collectAsStateWithLifecycle()
+            val error by setupVm.error.collectAsStateWithLifecycle()
+            CommunitySetupScreen(
+                isLoading = isLoading,
+                errorMessage = error,
+                onSubmit = { name, desc ->
+                    setupVm.submitSetup(name, desc, onSuccess = onSessionResolved)
                 }
             )
         }
@@ -306,9 +316,9 @@ private fun MemberNavGraph(
     Scaffold(
         bottomBar = {
             val isDetailScreen = currentRoute == Destinations.CONTENT_DETAIL ||
-                currentRoute == Destinations.SUBMIT_URL ||
-                currentRoute?.startsWith("invite") == true ||
-                currentRoute?.startsWith("member") == true
+                currentRoute == Destinations.INVITE_CODES ||
+                currentRoute == Destinations.MEMBER_MANAGEMENT ||
+                currentRoute == Destinations.CONTENT_MANAGEMENT
             if (!isDetailScreen) {
                 BottomNavigationBar(
                     items = navItems,
@@ -327,7 +337,11 @@ private fun MemberNavGraph(
         NavHost(
             navController = navController,
             startDestination = Destinations.HOME,
-            modifier = Modifier.padding(padding)
+            modifier = Modifier.padding(padding),
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None }
         ) {
             composable(Destinations.HOME) {
                 HomeFeedScreen(
@@ -348,6 +362,14 @@ private fun MemberNavGraph(
                     onUrlChange = submitVm::onUrlChange,
                     onCategoryChange = submitVm::onCategoryChange,
                     onSubmit = { submitVm.submit(communityId) },
+                    onConfirmPublish = {
+                        submitVm.confirmPublish {
+                            feedViewModel.loadFeed(communityId)
+                            navController.navigate(Destinations.HOME) {
+                                popUpTo(Destinations.HOME) { inclusive = false }
+                            }
+                        }
+                    },
                     onReset = submitVm::reset,
                     onMetadataChange = submitVm::onMetadataChange,
                     onBack = { navController.popBackStack() }
@@ -364,6 +386,13 @@ private fun MemberNavGraph(
                     isBookmarked = detailState.isBookmarked,
                     onBookmark = detailVm::toggleBookmark,
                     onReport = detailVm::report,
+                    isHead = role == "COMMUNITY_HEAD",
+                    onRemoveContent = {
+                        detailVm.removeContent {
+                            feedViewModel.loadFeed(communityId)
+                            navController.popBackStack()
+                        }
+                    },
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -439,6 +468,7 @@ private fun MemberNavGraph(
                         errorMessage = invitesError,
                         onGenerateCode = headVm::generateCode,
                         onRevokeCode = headVm::revokeCode,
+                        onRefresh = headVm::loadCodes,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -453,6 +483,7 @@ private fun MemberNavGraph(
                         errorMessage = membersState.errorMessage,
                         onSearch = membersVm::onSearch,
                         onRemoveMember = membersVm::removeMember,
+                        onRefresh = membersVm::loadMembers,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -467,7 +498,8 @@ private fun MemberNavGraph(
                         onRefresh = feedViewModel::refresh,
                         onContentClick = { id -> navController.navigate(Destinations.contentDetail(id)) },
                         onBookmark = feedViewModel::toggleBookmark,
-                        communityName = "Manage Content"
+                        communityName = "Manage Content",
+                        onBack = { navController.popBackStack() }
                     )
                 }
             }
@@ -484,7 +516,14 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val adminVm: AdminViewModel = viewModel()
 
-    NavHost(navController = navController, startDestination = Destinations.ADMIN_DASHBOARD) {
+    NavHost(
+        navController = navController,
+        startDestination = Destinations.ADMIN_DASHBOARD,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None }
+    ) {
         composable(Destinations.ADMIN_DASHBOARD) {
             val state by adminVm.dashboardState.collectAsStateWithLifecycle()
             

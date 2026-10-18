@@ -119,7 +119,7 @@ class CommunityHeadLoginViewModel : ViewModel() {
             } catch (_: Exception) {
                 _uiState.value = state.copy(
                     isLoading = false,
-                    errorMessage = "Incorrect password or no password set yet. Use an email code or Continue with Google."
+                    errorMessage = "Incorrect password or no password set yet. Use an email code to sign in."
                 )
             }
         }
@@ -210,7 +210,7 @@ class CommunityHeadLoginViewModel : ViewModel() {
         return when {
             msg.contains("Invalid or expired session", ignoreCase = true) ||
             msg.contains("401", ignoreCase = true) ->
-                "Please complete Google Sign-In or sign in with your email and password."
+                "Session expired. Please sign in with your email and password."
             msg.contains("No unclaimed community head grant", ignoreCase = true) ->
                 "No approved Community Head application found for this email address."
             else -> "Could not complete Community Head sign-in. Please retry; if it continues, contact the admin."

@@ -40,7 +40,6 @@ class MemberManagementViewModel : ViewModel() {
     private var communityId: String = ""
 
     fun initialize(communityId: String) {
-        if (this.communityId == communityId) return
         this.communityId = communityId
         loadMembers()
     }
