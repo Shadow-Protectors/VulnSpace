@@ -75,6 +75,11 @@ apk/
 build/
 app/build/
 corrections/
+GMAIL_SETUP.md
+WORKFLOW_FIXES.md
+*_SETUP.md
+*_setup.md
+*credentials*
 
 # Node
 node_modules/
