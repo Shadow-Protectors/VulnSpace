@@ -399,7 +399,10 @@ private fun MemberNavGraph(
                     },
                     onReset = submitVm::reset,
                     onMetadataChange = submitVm::onMetadataChange,
-                    onBack = { navController.popBackStack() }
+                    onBack = {
+                        submitVm.reset()
+                        navController.popBackStack()
+                    }
                 )
             }
             composable(Destinations.CONTENT_DETAIL) { backStackEntry ->
