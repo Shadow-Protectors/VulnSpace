@@ -1,5 +1,6 @@
 package com.vulnspace.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -36,6 +37,10 @@ fun SubmitUrlScreen(
     val isAnalyzing = state.step != SubmitStep.IDLE && state.step != SubmitStep.PUBLISHED
         && state.step != SubmitStep.FAILED && state.step != SubmitStep.BLOCKED && state.step != SubmitStep.NEEDS_REVIEW
 
+    BackHandler(enabled = state.manual && !state.editing) {
+        onReset()
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column(
             modifier = Modifier
@@ -46,7 +51,13 @@ fun SubmitUrlScreen(
                 title = "Submit URL",
                 subtitle = "Paste a link — we handle the rest",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        if (state.manual && !state.editing) {
+                            onReset()
+                        } else {
+                            onBack()
+                        }
+                    }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
