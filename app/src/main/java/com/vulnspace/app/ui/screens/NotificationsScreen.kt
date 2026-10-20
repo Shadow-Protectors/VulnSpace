@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vulnspace.app.domain.model.AppNotification
+import com.vulnspace.app.ui.formatNotificationTime
 import com.vulnspace.app.ui.components.*
 import com.vulnspace.app.ui.theme.*
 
@@ -29,6 +30,7 @@ fun NotificationsScreen(
     onRefresh: () -> Unit = {},
     onMarkRead: (String) -> Unit = {},
     onOpenContent: (String) -> Unit = {},
+    onBack: () -> Unit,
     onMarkAllRead: () -> Unit = {}
 ) {
     var selectedNotificationForDetail by remember { mutableStateOf<AppNotification?>(null) }
@@ -37,7 +39,17 @@ fun NotificationsScreen(
         Column {
             CyberTopBar(
                 title = "Alerts",
-                subtitle = if (unreadCount > 0) "$unreadCount unread" else "All caught up",
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                subtitle = when {
+                    isLoading -> "Loading alerts"
+                    errorMessage != null -> "Could not update alerts"
+                    unreadCount > 0 -> "$unreadCount unread"
+                    else -> "All caught up"
+                },
                 actions = {
                     if (unreadCount > 0) {
                         TextButton(onClick = onMarkAllRead) {
@@ -231,15 +243,5 @@ private fun getNotificationIcon(type: String?): ImageVector {
         "EVENT_DEADLINE" -> Icons.Filled.Event
         "MEMBER_REMOVED", "MEMBER_SUSPENDED" -> Icons.Filled.Warning
         else -> Icons.Filled.Notifications
-    }
-}
-
-private fun formatNotificationTime(isoTimestamp: String): String {
-    if (isoTimestamp.isBlank()) return ""
-    return try {
-        val clean = isoTimestamp.replace("Z", "").replace("+00:00", "")
-        clean.replace("T", " ").take(16)
-    } catch (_: Exception) {
-        isoTimestamp
     }
 }

@@ -28,7 +28,12 @@ data class NotificationsUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val unreadCount: Int = 0
-)
+) {
+    fun withReadAlerts(ids: Set<String>, readAt: String): NotificationsUiState {
+        val updated = notifications.map { if (it.id in ids) it.copy(readAt = readAt) else it }
+        return copy(notifications = updated, unreadCount = updated.count { !it.isRead })
+    }
+}
 
 class NotificationsViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -134,13 +139,7 @@ class NotificationsViewModel(application: Application) : AndroidViewModel(applic
                         }
                     }
                 _uiState.update { state ->
-                    val updatedList = state.notifications.map { n ->
-                        if (unreadIds.contains(n.id)) n.copy(readAt = now) else n
-                    }
-                    state.copy(
-                        notifications = updatedList,
-                        unreadCount = 0
-                    )
+                    state.withReadAlerts(unreadIds.toSet(), now)
                 }
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = "Could not mark alerts as read. Please retry.") }

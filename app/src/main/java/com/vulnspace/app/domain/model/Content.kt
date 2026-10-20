@@ -24,6 +24,20 @@ object ContentDates {
         }
     }
 
+    /** Returns true if the given ISO-8601 timestamp is strictly before the current day. */
+    fun isPast(isoTimestamp: String?): Boolean {
+        if (isoTimestamp.isNullOrBlank()) return false
+        return try {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            val target = fmt.parse(isoTimestamp.take(10)) ?: return false
+            val today = fmt.parse(fmt.format(java.util.Date())) ?: return false
+            target.time < today.time
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** Current time as a Postgres-compatible ISO-8601 UTC string. */
     fun nowIso(): String {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
@@ -33,8 +47,8 @@ object ContentDates {
 }
 
 /**
- * Matches the public.content table (snake_case columns) — extra UI-only fields
- * carry defaults so they don't need to exist server-side.
+ * Matches the public.content table (snake_case columns).
+ * Extra UI-only fields carry defaults so they don't need to exist server-side.
  */
 @Serializable
 data class Content(
@@ -60,12 +74,24 @@ data class Content(
     val tags: List<String> = emptyList(),
     val priority: Int = 100,
     @SerialName("created_at") val createdAt: String = "",
-    // ── UI-only (populated client-side, never read from the server) ──────────
+    // UI-only (populated client-side, never read from the server)
     val daysLeft: Int? = null,
     val submittedByUsername: String? = null,
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    val isReminderEnabled: Boolean = false
 ) {
-    /** Derived from the is_online flag — the DB has no mode column. */
+    /** Returns true if the event has concluded or registration is closed. */
+    val isEnded: Boolean
+        get() {
+            if (contentType != "EVENT") return false
+            if (status.equals("EXPIRED", ignoreCase = true) || status.equals("ARCHIVED", ignoreCase = true)) return true
+            if (!endDate.isNullOrBlank()) return ContentDates.isPast(endDate)
+            if (!startDate.isNullOrBlank() && registrationDeadline.isNullOrBlank()) return ContentDates.isPast(startDate)
+            if (!registrationDeadline.isNullOrBlank()) return ContentDates.isPast(registrationDeadline)
+            return false
+        }
+
+    /** Derived from the is_online flag. The DB has no mode column. */
     val mode: String?
         get() = isOnline?.let { if (it) "ONLINE" else "OFFLINE" }
 }

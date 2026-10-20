@@ -209,7 +209,8 @@ private fun AuthNavGraph(
                 errorMessage = error,
                 onSubmit = {
                     vm.submit(inviteCode, username, password, onSuccess = onSessionResolved)
-                }
+                },
+                onBack = { navController.popBackStack() }
             )
         }
         composable(Destinations.HEAD_APPLICATION_FORM) {
@@ -279,14 +280,16 @@ private fun AuthNavGraph(
             val pwdVm: CreateHeadPasswordViewModel = viewModel()
             CreateHeadPasswordScreen(
                 vm = pwdVm,
-                onSuccess = onSessionResolved
+                onSuccess = onSessionResolved,
+                onBack = onSignOut
             )
         }
         composable(Destinations.CREATE_NEW_PASSWORD) {
             val pwdVm: CreateHeadPasswordViewModel = viewModel()
             CreateHeadPasswordScreen(
                 vm = pwdVm,
-                onSuccess = onSessionResolved
+                onSuccess = onSessionResolved,
+                onBack = onSignOut
             )
         }
     }
@@ -380,7 +383,10 @@ private fun MemberNavGraph(
                     onRefresh = feedViewModel::refresh,
                     onContentClick = { id -> navController.navigate(Destinations.contentDetail(id)) },
                     onBookmark = feedViewModel::toggleBookmark,
-                    communityName = communityDisplayName
+                    communityName = communityDisplayName,
+                    onToggleReminder = feedViewModel::toggleReminder,
+                    onSortOrderChange = feedViewModel::setSortOrder,
+                    onToggleShowEnded = feedViewModel::toggleShowEnded
                 )
             }
             composable(Destinations.SUBMIT_URL) {
@@ -460,6 +466,7 @@ private fun MemberNavGraph(
                     errorMessage = notificationsState.errorMessage,
                     onRefresh = notificationsVm::load,
                     onMarkRead = notificationsVm::markRead,
+                    onBack = { navController.popBackStack() },
                     onOpenContent = { id -> navController.navigate(Destinations.contentDetail(id)) },
                     onMarkAllRead = notificationsVm::markAllRead
                 )
@@ -474,6 +481,9 @@ private fun MemberNavGraph(
                     onToggleEvents = ownVm::toggleEventsOnly, onToggleResources = ownVm::toggleResourcesOnly,
                     onRefresh = ownVm::refresh, onBookmark = ownVm::toggleBookmark,
                     onContentClick = { id -> navController.navigate(Destinations.contentDetail(id)) },
+                    onToggleReminder = ownVm::toggleReminder,
+                    onSortOrderChange = ownVm::setSortOrder,
+                    onToggleShowEnded = ownVm::toggleShowEnded,
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -511,7 +521,8 @@ private fun MemberNavGraph(
                         communityName = communityDisplayName,
                         onInviteCodesClick = { navController.navigate(Destinations.INVITE_CODES) },
                         onMembersClick = { navController.navigate(Destinations.MEMBER_MANAGEMENT) },
-                        onContentClick = { navController.navigate(Destinations.CONTENT_MANAGEMENT) }
+                        onContentClick = { navController.navigate(Destinations.CONTENT_MANAGEMENT) },
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Destinations.INVITE_CODES) {
@@ -536,6 +547,7 @@ private fun MemberNavGraph(
                     val membersState by membersVm.uiState.collectAsStateWithLifecycle()
                     MemberManagementScreen(
                         members = membersState.visible,
+                        totalCount = membersState.members.size,
                         isLoading = membersState.isLoading,
                         searchQuery = membersState.searchQuery,
                         errorMessage = membersState.errorMessage,
@@ -557,6 +569,9 @@ private fun MemberNavGraph(
                         onContentClick = { id -> navController.navigate(Destinations.contentDetail(id)) },
                         onBookmark = feedViewModel::toggleBookmark,
                         communityName = "Manage Content",
+                        onToggleReminder = feedViewModel::toggleReminder,
+                        onSortOrderChange = feedViewModel::setSortOrder,
+                        onToggleShowEnded = feedViewModel::toggleShowEnded,
                         onBack = { navController.popBackStack() }
                     )
                 }

@@ -31,11 +31,13 @@ fun HeadConsoleScreen(
     communityName: String,
     onInviteCodesClick: () -> Unit,
     onMembersClick: () -> Unit,
-    onContentClick: () -> Unit
+    onContentClick: () -> Unit,
+    onBack: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column {
-            CyberTopBar(title = "Head Console", subtitle = communityName)
+            CyberTopBar(title = "Head Console", subtitle = communityName,
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } })
             HorizontalDivider(color = BlueBorder)
 
             Column(
@@ -326,6 +328,7 @@ fun MemberManagementScreen(
     onSearch: (String) -> Unit,
     onRemoveMember: (String) -> Unit,
     onRefresh: () -> Unit = {},
+    totalCount: Int = members.size,
     onBack: () -> Unit
 ) {
     var memberToRemove by remember { mutableStateOf<Member?>(null) }
@@ -334,10 +337,13 @@ fun MemberManagementScreen(
         Column {
             CyberTopBar(
                 title = "Members",
-                subtitle = "${members.size} active",
+                subtitle = if (isLoading) "Loading members"
+                    else if (errorMessage != null && members.isEmpty()) "Could not load members"
+                    else if (searchQuery.isNotBlank()) "${members.size} of $totalCount active"
+                    else "$totalCount active",
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") } },
                 actions = {
-                    IconButton(onClick = onRefresh) {
+                    IconButton(onClick = onRefresh, enabled = !isLoading) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh members")
                     }
                 }
@@ -362,6 +368,9 @@ fun MemberManagementScreen(
                         onValueChange = onSearch,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Search members", color = TextDisabled) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            { IconButton(onClick = { onSearch("") }) { Icon(Icons.Filled.Clear, contentDescription = "Clear search") } }
+                        } else null,
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search", tint = TextSecondary) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryBlue, unfocusedBorderColor = BlueBorder, focusedContainerColor = WhiteSurface, unfocusedContainerColor = WhiteSurface),
@@ -371,7 +380,11 @@ fun MemberManagementScreen(
                 }
                 if (isLoading) { item { LoadingState() }; return@LazyColumn }
                 if (members.isEmpty()) {
-                    item { EmptyState(icon = Icons.Filled.People, title = "No members found", message = "No members match your search.") }
+                    if (errorMessage == null) {
+                        item { EmptyState(icon = Icons.Filled.People, title = "No members found",
+                            message = if (searchQuery.isNotBlank()) "No members match your search."
+                                else "Members will appear here when they join a community.") }
+                    }
                     return@LazyColumn
                 }
                 items(members, key = { it.id }) { member ->
@@ -403,7 +416,7 @@ fun MemberManagementScreen(
     memberToRemove?.let { member ->
         ConfirmationDialog(
             title = "Remove Member",
-            message = "@${member.username} will lose access to the community. They can only return with a new invite code.",
+            message = "Remove @${member.username}? Their content stays, but they cannot rejoin with an invite code.",
             confirmText = "Remove",
             isDangerous = true,
             onConfirm = { onRemoveMember(member.id); memberToRemove = null },
