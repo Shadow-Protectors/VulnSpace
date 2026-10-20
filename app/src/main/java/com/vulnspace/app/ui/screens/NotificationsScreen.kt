@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -31,6 +31,8 @@ fun NotificationsScreen(
     onOpenContent: (String) -> Unit = {},
     onMarkAllRead: () -> Unit = {}
 ) {
+    var selectedNotificationForDetail by remember { mutableStateOf<AppNotification?>(null) }
+
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
         Column {
             CyberTopBar(
@@ -88,9 +90,14 @@ fun NotificationsScreen(
                     NotificationRow(
                         notification = notification,
                         onItemClick = {
-                            notification.contentId?.let(onOpenContent)
                             if (!notification.isRead) {
                                 onMarkRead(notification.id)
+                            }
+                            val cid = notification.contentId?.trim()
+                            if (!cid.isNullOrBlank()) {
+                                onOpenContent(cid)
+                            } else {
+                                selectedNotificationForDetail = notification
                             }
                         }
                     )
@@ -98,6 +105,55 @@ fun NotificationsScreen(
                 }
             }
         }
+    }
+
+    selectedNotificationForDetail?.let { notif ->
+        AlertDialog(
+            onDismissRequest = { selectedNotificationForDetail = null },
+            icon = {
+                Icon(
+                    imageVector = getNotificationIcon(notif.type),
+                    contentDescription = null,
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = notif.title.ifBlank { "Community Alert" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = notif.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                    if (notif.createdAt.isNotBlank()) {
+                        Text(
+                            text = formatNotificationTime(notif.createdAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextDisabled
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = { selectedNotificationForDetail = null },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = WhiteSurface
+                    )
+                ) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 
@@ -171,7 +227,8 @@ private fun getNotificationIcon(type: String?): ImageVector {
         "HEAD_APPLICATION_APPROVED" -> Icons.Filled.CheckCircle
         "HEAD_APPLICATION_REJECTED" -> Icons.Filled.Cancel
         "NEW_HEAD_APPLICATION" -> Icons.Filled.PersonAdd
-        "COMMUNITY_CONTENT_CREATED" -> Icons.Filled.Event
+        "COMMUNITY_CONTENT_CREATED", "NEW_CONTENT" -> Icons.Filled.Article
+        "EVENT_DEADLINE" -> Icons.Filled.Event
         "MEMBER_REMOVED", "MEMBER_SUSPENDED" -> Icons.Filled.Warning
         else -> Icons.Filled.Notifications
     }

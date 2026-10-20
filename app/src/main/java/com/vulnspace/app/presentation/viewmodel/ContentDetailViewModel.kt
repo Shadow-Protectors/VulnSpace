@@ -58,21 +58,29 @@ class ContentDetailViewModel : ViewModel() {
                     } catch (_: Exception) { false }
                 } else false
 
-                val reminderEnabled = com.vulnspace.app.data.repository.ReminderRepository().enabled(contentId)
+                val reminderEnabled = if (content?.contentType == "EVENT") {
+                    try {
+                        com.vulnspace.app.data.repository.ReminderRepository().enabled(contentId)
+                    } catch (_: Exception) { false }
+                } else false
+
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         content = content,
                         reminderEnabled = reminderEnabled,
                         isBookmarked = isBookmarked,
-                        error = if (content == null) "Content not found or not visible to you." else null
+                        error = if (content == null) "Content not found or no longer available." else null
                     )
                 }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Could not load this content.") }
+            } catch (e: Exception) {
+                android.util.Log.e("ContentDetailViewModel", "Failed to load content: ${e.message}", e)
+                _uiState.update { it.copy(isLoading = false, error = "Could not load this content: ${e.message}") }
             }
         }
     }
+
+    fun retry() = load(contentId)
 
     fun toggleReminder() {
         if (_uiState.value.reminderBusy) return

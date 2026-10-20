@@ -422,6 +422,7 @@ private fun MemberNavGraph(
                     reminderEnabled = detailState.reminderEnabled,
                     reminderBusy = detailState.reminderBusy,
                     onNotify = detailVm::toggleReminder,
+                    onRetry = detailVm::retry,
                     onEdit = { detailState.content?.let { submitVm.edit(it); navController.navigate(Destinations.SUBMIT_URL) } },
                     onRemoveContent = {
                         detailVm.removeContent {

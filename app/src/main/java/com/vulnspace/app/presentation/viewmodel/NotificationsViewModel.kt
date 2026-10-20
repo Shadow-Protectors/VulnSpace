@@ -1,10 +1,12 @@
 package com.vulnspace.app.presentation.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vulnspace.app.data.supabase.SupabaseApi
 import com.vulnspace.app.domain.model.AppNotification
 import com.vulnspace.app.domain.model.ContentDates
+import com.vulnspace.app.notifications.PushNotifications
 import io.github.jan.supabase.gotrue.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 data class NotificationsUiState(
     val notifications: List<AppNotification> = emptyList(),
@@ -26,12 +30,15 @@ data class NotificationsUiState(
     val unreadCount: Int = 0
 )
 
-class NotificationsViewModel : ViewModel() {
+class NotificationsViewModel(application: Application) : AndroidViewModel(application) {
 
     private var realtimeJob: kotlinx.coroutines.Job? = null
     private var notificationChannel: io.github.jan.supabase.realtime.RealtimeChannel? = null
     private val _uiState = MutableStateFlow(NotificationsUiState())
     val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
+
+    private val notifiedNotificationIds = mutableSetOf<String>()
+    private var initialLoadCompleted = false
 
     init {
         load()
@@ -41,7 +48,7 @@ class NotificationsViewModel : ViewModel() {
     fun load() {
         val uid = SupabaseApi.client.auth.currentUserOrNull()?.id ?: return
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = if (!initialLoadCompleted) true else it.isLoading, errorMessage = null) }
             try {
                 val result = SupabaseApi.client.postgrest["notifications"]
                     .select {
@@ -53,6 +60,27 @@ class NotificationsViewModel : ViewModel() {
                     .sortedByDescending { it.createdAt }
 
                 val unread = result.count { !it.isRead }
+
+                // Check for new notifications to show phone alerts
+                if (initialLoadCompleted) {
+                    for (item in result) {
+                        if (!item.isRead && !notifiedNotificationIds.contains(item.id)) {
+                            notifiedNotificationIds.add(item.id)
+                            PushNotifications.showNotification(
+                                context = getApplication(),
+                                notificationId = item.id,
+                                title = item.title.ifBlank { "New Community Content" },
+                                body = item.body,
+                                contentId = item.contentId,
+                                userId = uid
+                            )
+                        }
+                    }
+                } else {
+                    result.forEach { notifiedNotificationIds.add(it.id) }
+                    initialLoadCompleted = true
+                }
+
                 _uiState.update { it.copy(isLoading = false, notifications = result, unreadCount = unread) }
             } catch (e: Exception) {
                 android.util.Log.e("NotificationsViewModel", "Failed to load notifications: ${e.message}", e)
@@ -130,13 +158,40 @@ class NotificationsViewModel : ViewModel() {
                     table = "notifications"
                 }
                 notificationChannel = channel
-                changes.onEach { load() }.launchIn(this)
+                changes.onEach { action ->
+                    if (action is PostgresAction.Insert) {
+                        try {
+                            val record = action.record
+                            val id = record["id"]?.jsonPrimitive?.contentOrNull ?: java.util.UUID.randomUUID().toString()
+                            val recipient = record["recipient_user_id"]?.jsonPrimitive?.contentOrNull
+                            val title = record["title"]?.jsonPrimitive?.contentOrNull ?: "New Community Alert"
+                            val body = record["body"]?.jsonPrimitive?.contentOrNull ?: ""
+                            val contentId = record["content_id"]?.jsonPrimitive?.contentOrNull
+
+                            if ((recipient == null || recipient == uid) && !notifiedNotificationIds.contains(id)) {
+                                notifiedNotificationIds.add(id)
+                                PushNotifications.showNotification(
+                                    context = getApplication(),
+                                    notificationId = id,
+                                    title = title,
+                                    body = body,
+                                    contentId = contentId,
+                                    userId = uid
+                                )
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w("NotificationsViewModel", "Error handling realtime notification insert: ${e.message}")
+                        }
+                    }
+                    load()
+                }.launchIn(this)
                 channel.subscribe()
             } catch (e: Exception) {
                 android.util.Log.w("NotificationsViewModel", "Realtime channel inactive: ${e.message}")
             }
         }
     }
+
     fun stopRealtime() {
         realtimeJob?.cancel()
         realtimeJob = null
@@ -146,9 +201,9 @@ class NotificationsViewModel : ViewModel() {
             runCatching { SupabaseApi.client.realtime.removeChannel(channel) }
         }
     }
+
     override fun onCleared() {
         stopRealtime()
         super.onCleared()
     }
-
 }

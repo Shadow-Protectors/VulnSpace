@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vulnspace.app.domain.model.Content
@@ -30,6 +31,7 @@ fun ContentDetailScreen(
     reminderBusy: Boolean = false,
     onNotify: () -> Unit = {},
     error: String? = null,
+    onRetry: () -> Unit = {},
     onEdit: () -> Unit = {},
     onRemoveContent: () -> Unit = {},
     onBack: () -> Unit
@@ -46,15 +48,17 @@ fun ContentDetailScreen(
                     IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
-                    IconButton(onClick = onBookmark) {
-                        Icon(
-                            if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                            contentDescription = "Bookmark",
-                            tint = if (isBookmarked) PrimaryBlue else TextSecondary
-                        )
-                    }
-                    IconButton(onClick = onReport) {
-                        Icon(Icons.Filled.Flag, contentDescription = "Report", tint = TextSecondary)
+                    if (content != null) {
+                        IconButton(onClick = onBookmark) {
+                            Icon(
+                                if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Bookmark",
+                                tint = if (isBookmarked) PrimaryBlue else TextSecondary
+                            )
+                        }
+                        IconButton(onClick = onReport) {
+                            Icon(Icons.Filled.Flag, contentDescription = "Report", tint = TextSecondary)
+                        }
                     }
                 }
             )
@@ -65,7 +69,48 @@ fun ContentDetailScreen(
                 return@Column
             }
             if (content == null) {
-                ErrorState("Content not found.", modifier = Modifier.fillMaxSize())
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(52.dp)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "Content Unavailable",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = error ?: "This content is no longer available or was removed from the community.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SecondaryCyberButton(
+                            text = "Back to Alerts",
+                            onClick = onBack
+                        )
+                        PrimaryCyberButton(
+                            text = "Try Again",
+                            onClick = onRetry
+                        )
+                    }
+                }
                 return@Column
             }
 
