@@ -25,83 +25,106 @@ fun UsernameSetupScreen(
     onUsernameChange: (String) -> Unit,
     isLoading: Boolean,
     errorMessage: String?,
-    onSubmit: () -> Unit
+    onSubmit: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(AppBackground)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(64.dp))
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (onBack != null) {
+                CyberTopBar(
+                    title = if (needsCredentials) "Account Setup" else "Join Community",
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = PrimaryBlue)
+                        }
+                    }
+                )
+                HorizontalDivider(color = BlueBorder)
+            }
 
-            Icon(
-                Icons.Filled.PersonAdd,
-                contentDescription = null,
-                tint = PrimaryBlue,
-                modifier = Modifier.size(56.dp)
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(Modifier.height(32.dp))
 
-            Spacer(Modifier.height(24.dp))
+                Icon(
+                    Icons.Filled.PersonAdd,
+                    contentDescription = null,
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(56.dp)
+                )
 
-            Text(if (needsCredentials) "Create your account" else "Join community", style = MaterialTheme.typography.headlineMedium, color = TextPrimary, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(24.dp))
 
-            Spacer(Modifier.height(8.dp))
+                Text(
+                    if (needsCredentials) "Create your account" else "Join community",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
+                )
 
-            Text(
-                "This is how you appear in your community. You can use a pseudonym.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                textAlign = TextAlign.Center
-            )
+                Spacer(Modifier.height(8.dp))
 
-            Spacer(Modifier.height(36.dp))
+                Text(
+                    "This is how you appear in your community. You can use a pseudonym.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
+                )
 
-            OutlinedCyberTextField(
-                value = username,
-                onValueChange = onUsernameChange,
-                label = "Username",
-                placeholder = "e.g. h4x0r_42",
-                leadingIcon = Icons.Filled.AlternateEmail,
-                isError = errorMessage != null,
-                errorMessage = errorMessage,
-                enabled = !isLoading
-            )
+                Spacer(Modifier.height(36.dp))
 
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                "3–24 characters. Letters, numbers, underscores, and hyphens only.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
-            )
-
-            if (needsCredentials) {
-                Spacer(Modifier.height(16.dp))
                 OutlinedCyberTextField(
-                    value = password, onValueChange = onPasswordChange,
-                    label = "Password", isPassword = true,
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                    value = username,
+                    onValueChange = onUsernameChange,
+                    label = "Username",
+                    placeholder = "e.g. h4x0r_42",
+                    leadingIcon = Icons.Filled.AlternateEmail,
+                    isError = errorMessage != null,
+                    errorMessage = errorMessage,
                     enabled = !isLoading
                 )
-                Text("At least 12 characters", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            }
-            Spacer(Modifier.height(32.dp))
 
-            PrimaryCyberButton(
-                text = "Enter Community",
-                onClick = onSubmit,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = username.length >= 3 && (!needsCredentials || password.length >= 12),
-                isLoading = isLoading,
-                leadingIcon = Icons.Filled.Check
-            )
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    "3 to 24 characters. Letters, numbers, underscores, and hyphens only.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+
+                if (needsCredentials) {
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedCyberTextField(
+                        value = password,
+                        onValueChange = onPasswordChange,
+                        label = "Password",
+                        isPassword = true,
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                        enabled = !isLoading
+                    )
+                    Text("At least 12 characters", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+                Spacer(Modifier.height(32.dp))
+
+                PrimaryCyberButton(
+                    text = "Enter Community",
+                    onClick = onSubmit,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = username.length >= 3 && (!needsCredentials || password.length >= 12),
+                    isLoading = isLoading,
+                    leadingIcon = Icons.Filled.Check
+                )
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }

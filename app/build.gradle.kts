@@ -89,8 +89,8 @@ dependencies {
     // Serialization
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
-    // Ktor for Supabase
-    implementation("io.ktor:ktor-client-android:2.3.11")
+    // Ktor for Supabase (OkHttp engine required for WebSockets / Realtime)
+    implementation("io.ktor:ktor-client-okhttp:2.3.11")
 
     // Credential Manager for Google Sign-In
     implementation("androidx.credentials:credentials:1.2.2")

@@ -28,8 +28,14 @@ object PushNotifications {
     fun prefs(context: Context) = context.getSharedPreferences("push_session", Context.MODE_PRIVATE)
     fun configured(context: Context) = FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
     fun channel(context: Context) {
-        if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Community alerts", NotificationManager.IMPORTANCE_DEFAULT))
+        if (Build.VERSION.SDK_INT >= 26) {
+            val chan = NotificationChannel(CHANNEL, "Community alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Community event reminders, deadlines, and updates"
+                enableLights(true)
+                enableVibration(true)
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(chan)
+        }
     }
     fun bind(context: Context, userId: String) {
         prefs(context).edit().putString("user_id", userId).apply()

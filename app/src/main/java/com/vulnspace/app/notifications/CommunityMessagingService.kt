@@ -31,11 +31,15 @@ class CommunityMessagingService : FirebaseMessagingService() {
             putExtra("recipient_user_id", recipient)
         }
         val pending = PendingIntent.getActivity(this, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = data["title"] ?: message.notification?.title ?: "VulnSpace"
+        val body = data["body"] ?: message.notification?.body ?: ""
         val notification = NotificationCompat.Builder(this, PushNotifications.CHANNEL)
             .setSmallIcon(com.vulnspace.app.R.drawable.ic_notification)
-            .setContentTitle(data["title"] ?: "VulnSpace")
-            .setContentText(data["body"].orEmpty())
-            .setStyle(NotificationCompat.BigTextStyle().bigText(data["body"].orEmpty()))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
         NotificationManagerCompat.from(this).notify(id, 0, notification)

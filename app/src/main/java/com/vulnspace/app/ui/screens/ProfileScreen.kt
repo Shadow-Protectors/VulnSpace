@@ -80,7 +80,7 @@ fun ProfileScreen(
         }
     }
     confirmation?.let { action ->
-        ConfirmationDialog(title = action, message = if (action == "Leave community") "Leave $communityName? You can rejoin with an invite code." else "Sign out of your account?", confirmText = action, isDangerous = action == "Leave community",
+        ConfirmationDialog(title = action, message = if (action == "Leave community") "Leave $communityName and sign out? Your account and content stay. Rejoin with the same account and a valid invite." else "Sign out? Your membership and data stay.", confirmText = action, isDangerous = action == "Leave community",
             onConfirm = { confirmation = null; if (action == "Leave community") onLeave() else onSignOut() }, onDismiss = { confirmation = null })
     }
 }

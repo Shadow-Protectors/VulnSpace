@@ -16,13 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vulnspace.app.domain.model.Content
+import com.vulnspace.app.presentation.viewmodel.FeedSortOrder
 import com.vulnspace.app.presentation.viewmodel.HomeFeedUiState
 import com.vulnspace.app.ui.components.*
 import com.vulnspace.app.ui.theme.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeFeedScreen(
     state: HomeFeedUiState,
@@ -34,9 +36,14 @@ fun HomeFeedScreen(
     onContentClick: (String) -> Unit,
     onBookmark: (String) -> Unit,
     communityName: String,
+    onToggleReminder: (String) -> Unit = {},
+    onSortOrderChange: (FeedSortOrder) -> Unit = {},
+    onToggleShowEnded: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val pullState = rememberPullToRefreshState()
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+
     if (pullState.isRefreshing) {
         LaunchedEffect(Unit) {
             onRefresh()
@@ -93,11 +100,64 @@ fun HomeFeedScreen(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
                     )
                     Spacer(Modifier.height(10.dp))
-                    // Filter chips
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Filter and Sort chips
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
+                        // Date-wise Sort selector
+                        Box {
+                            FilterChip(
+                                selected = true,
+                                onClick = { sortMenuExpanded = true },
+                                label = { Text("Sort: ${state.sortOrder.label}") },
+                                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = LightBlue,
+                                    selectedLabelColor = PrimaryBlue
+                                )
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
+                                FeedSortOrder.values().forEach { order ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = order.label,
+                                                fontWeight = if (state.sortOrder == order) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (state.sortOrder == order) PrimaryBlue else TextPrimary
+                                            )
+                                        },
+                                        leadingIcon = if (state.sortOrder == order) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp)) }
+                                        } else null,
+                                        onClick = {
+                                            onSortOrderChange(order)
+                                            sortMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Ended events toggle
+                        FilterChip(
+                            selected = state.showEndedEvents,
+                            onClick = onToggleShowEnded,
+                            label = { Text("Ended") },
+                            leadingIcon = if (state.showEndedEvents) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = LightBlue,
+                                selectedLabelColor = PrimaryBlue
+                            )
+                        )
+
+                        // Events only
                         FilterChip(
                             selected = state.showEventsOnly,
                             onClick = onToggleEvents,
@@ -110,6 +170,8 @@ fun HomeFeedScreen(
                                 selectedLabelColor = PrimaryBlue
                             )
                         )
+
+                        // Resources only
                         FilterChip(
                             selected = state.showResourcesOnly,
                             onClick = onToggleResources,
@@ -122,6 +184,7 @@ fun HomeFeedScreen(
                                 selectedLabelColor = PrimaryBlue
                             )
                         )
+
                         ContentCategory.values().forEach { cat ->
                             FilterChip(
                                 selected = state.selectedCategory == cat,
@@ -154,13 +217,13 @@ fun HomeFeedScreen(
             if (!state.showResourcesOnly && state.events.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Upcoming Events",
+                        title = if (state.showEndedEvents) "Events (Including Ended)" else "Upcoming Events",
                         icon = Icons.Filled.Event,
                         count = state.events.size
                     )
                 }
                 items(state.events, key = { it.id }) { content ->
-                    EventCardItem(content, onContentClick, onBookmark)
+                    EventCardItem(content, onContentClick, onBookmark, onToggleReminder)
                 }
             }
 
@@ -217,7 +280,12 @@ private fun SectionHeader(title: String, icon: androidx.compose.ui.graphics.vect
 }
 
 @Composable
-private fun EventCardItem(content: Content, onContentClick: (String) -> Unit, onBookmark: (String) -> Unit) {
+private fun EventCardItem(
+    content: Content,
+    onContentClick: (String) -> Unit,
+    onBookmark: (String) -> Unit,
+    onToggleReminder: (String) -> Unit
+) {
     val category = try { ContentCategory.valueOf(content.category) } catch (_: Exception) { ContentCategory.CTF }
     EventCard(
         title = content.title,
@@ -228,6 +296,8 @@ private fun EventCardItem(content: Content, onContentClick: (String) -> Unit, on
         isBookmarked = content.isBookmarked,
         onBookmark = { onBookmark(content.id) },
         onClick = { onContentClick(content.id) },
+        isReminderEnabled = content.isReminderEnabled,
+        onToggleReminder = { onToggleReminder(content.id) },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
     )
 }

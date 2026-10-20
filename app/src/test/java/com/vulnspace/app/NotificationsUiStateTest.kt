@@ -9,6 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationsUiStateTest {
+    @Test
+    fun markAllReadPreservesNewAlertsThatArrivedDuringRequest() {
+        val state = NotificationsUiState(
+            notifications = listOf(AppNotification(id = "existing"), AppNotification(id = "new")),
+            unreadCount = 2
+        )
+        val updated = state.withReadAlerts(setOf("existing"), "2026-10-20T10:00:00Z")
+        assertEquals(1, updated.unreadCount)
+        assertTrue(updated.notifications.first().isRead)
+        assertFalse(updated.notifications.last().isRead)
+    }
 
     @Test
     fun testUnreadCountCalculation() {

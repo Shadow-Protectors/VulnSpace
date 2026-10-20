@@ -31,8 +31,6 @@ fun PlatformAdminLoginScreen(
     onSubmit: () -> Unit,
     onBack: () -> Unit
 ) {
-    var passwordVisible by remember { mutableStateOf(false) }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -98,17 +96,8 @@ fun PlatformAdminLoginScreen(
                     placeholder = "••••••••",
                     leadingIcon = Icons.Filled.Lock,
                     keyboardType = KeyboardType.Password,
-                    isPassword = !passwordVisible,
-                    enabled = !state.isLoading,
-                    trailingContent = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                tint = PrimaryBlue
-                            )
-                        }
-                    }
+                    isPassword = true,
+                    enabled = !state.isLoading
                 )
 
                 Spacer(Modifier.height(24.dp))

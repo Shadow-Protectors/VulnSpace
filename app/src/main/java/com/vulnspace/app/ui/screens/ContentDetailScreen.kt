@@ -134,13 +134,20 @@ fun ContentDetailScreen(
                     }
                 }
 
-                if (!isHead && content.contentType == "EVENT") {
+                if (content.contentType == "EVENT") {
                     com.vulnspace.app.notifications.NotificationAccess()
-                    SecondaryCyberButton(text = if (reminderEnabled) "Turn off reminder" else "Notify me",
-                        onClick = onNotify, enabled = !reminderBusy && (reminderEnabled || !content.registrationDeadline.isNullOrBlank()),
-                        modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Notifications)
-                    if (content.registrationDeadline.isNullOrBlank()) Text("No registration deadline set", style = MaterialTheme.typography.bodySmall)
-                    else if (reminderEnabled) Text("24 hours and 1 hour before registration closes", style = MaterialTheme.typography.bodySmall)
+                    SecondaryCyberButton(
+                        text = if (reminderEnabled) "Turn off reminder" else "Notify me",
+                        onClick = onNotify,
+                        enabled = !reminderBusy && (reminderEnabled || !content.registrationDeadline.isNullOrBlank() || !content.startDate.isNullOrBlank()),
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = Icons.Default.Notifications
+                    )
+                    if (content.registrationDeadline.isNullOrBlank() && content.startDate.isNullOrBlank()) {
+                        Text("No dates configured for this event", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    } else if (reminderEnabled) {
+                        Text("You will receive notifications 24 hours and 1 hour before deadlines or start times", style = MaterialTheme.typography.bodySmall, color = PrimaryBlue)
+                    }
                 }
                 // Open link button
                 if (content.sourceUrl.isNotBlank()) {

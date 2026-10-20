@@ -24,9 +24,27 @@ Deno.serve(async (req: Request) => {
           headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: {
             token: job.token,
-            // Data-only lets the app reject messages for a signed-out/different account.
-            data: { notification_id: job.notification_id, recipient_user_id: job.user_id, content_id: job.content_id ?? '', title: job.title, body: job.body },
-            android: { priority: 'HIGH', ttl: '3600s', collapse_key: job.notification_id },
+            notification: {
+              title: job.title,
+              body: job.body,
+            },
+            data: {
+              notification_id: job.notification_id,
+              recipient_user_id: job.user_id,
+              content_id: job.content_id ?? '',
+              title: job.title,
+              body: job.body,
+            },
+            android: {
+              priority: 'HIGH',
+              ttl: '3600s',
+              collapse_key: job.notification_id,
+              notification: {
+                channel_id: 'community_alerts',
+                priority: 'HIGH',
+                default_sound: true,
+              },
+            },
           } }),
         });
         if (response.ok) {

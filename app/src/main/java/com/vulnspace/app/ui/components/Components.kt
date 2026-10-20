@@ -63,7 +63,8 @@ fun CyberTopBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = WhiteSurface,
             titleContentColor = TextPrimary,
-            actionIconContentColor = PrimaryBlue
+            actionIconContentColor = PrimaryBlue,
+            navigationIconContentColor = TextPrimary
         )
     )
 }
@@ -322,6 +323,24 @@ fun OutlinedCyberTextField(
     isPassword: Boolean = false,
     enabled: Boolean = true
 ) {
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    val trailingIconComposable: (@Composable () -> Unit)? = when {
+        trailingContent != null -> trailingContent
+        isPassword -> {
+            {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        tint = if (passwordVisible) PrimaryBlue else TextSecondary
+                    )
+                }
+            }
+        }
+        else -> null
+    }
+
     Column(modifier = modifier) {
         OutlinedTextField(
             value = value,
@@ -331,14 +350,16 @@ fun OutlinedCyberTextField(
             leadingIcon = if (leadingIcon != null) {
                 { Icon(leadingIcon, contentDescription = label, tint = if (isError) DangerRed else PrimaryBlue) }
             } else null,
-            trailingIcon = trailingContent,
+            trailingIcon = trailingIconComposable,
             modifier = Modifier.fillMaxWidth(),
             singleLine = singleLine,
             maxLines = maxLines,
             isError = isError,
             enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (isPassword) KeyboardType.Password else keyboardType
+            ),
+            visualTransformation = if (isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = PrimaryBlue,
                 unfocusedBorderColor = BlueBorder,
@@ -432,7 +453,9 @@ fun EventCard(
     isBookmarked: Boolean,
     onBookmark: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isReminderEnabled: Boolean = false,
+    onToggleReminder: (() -> Unit)? = null
 ) {
     CyberCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Row(
@@ -466,12 +489,23 @@ fun EventCard(
                 Spacer(Modifier.height(10.dp))
                 DeadlineBadge(daysLeft)
             }
-            IconButton(onClick = onBookmark) {
-                Icon(
-                    if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                    tint = if (isBookmarked) PrimaryBlue else TextSecondary
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onToggleReminder != null) {
+                    IconButton(onClick = onToggleReminder) {
+                        Icon(
+                            if (isReminderEnabled) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                            contentDescription = if (isReminderEnabled) "Disable reminder alert" else "Enable reminder alert",
+                            tint = if (isReminderEnabled) PrimaryBlue else TextSecondary
+                        )
+                    }
+                }
+                IconButton(onClick = onBookmark) {
+                    Icon(
+                        if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                        tint = if (isBookmarked) PrimaryBlue else TextSecondary
+                    )
+                }
             }
         }
     }

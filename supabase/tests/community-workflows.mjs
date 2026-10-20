@@ -44,7 +44,7 @@ await asUser(peer); await assert.rejects(save(event,{title:'Hijacked'}),/not edi
 await asUser(outsider); assert.equal((await db.query('select * from content where id=$1',[event])).rows.length,0);
 await assert.rejects(save(null),/Active membership/);
 await asUser(head); await save(event,{title:'Head correction'});
-await assert.rejects(db.query('select set_event_reminder($1,true)',[event]),/Reminders require/);
+await asUser(outsider); await assert.rejects(db.query('select set_event_reminder($1,true)',[event]),/Reminders require/);
 await asUser(member); await db.query('select set_event_reminder($1,true)',[event]);
 await db.query('select register_device_token($1)',['test-token-that-is-long-enough']);
 await admin(); await db.exec('select generate_deadline_alerts(); select generate_deadline_alerts();');

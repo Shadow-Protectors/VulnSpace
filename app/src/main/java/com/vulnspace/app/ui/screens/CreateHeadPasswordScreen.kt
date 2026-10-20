@@ -3,8 +3,7 @@ package com.vulnspace.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import com.vulnspace.app.ui.theme.*
 @Composable
 fun CreateHeadPasswordScreen(
     onSuccess: () -> Unit,
+    onBack: (() -> Unit)? = null,
     vm: CreateHeadPasswordViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -29,7 +29,13 @@ fun CreateHeadPasswordScreen(
             CyberTopBar(
                 title = "Set Permanent Password",
                 subtitle = "Required step for your Community Head account",
-                navigationIcon = null
+                navigationIcon = if (onBack != null) {
+                    {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = PrimaryBlue)
+                        }
+                    }
+                } else null
             )
             HorizontalDivider(color = BlueBorder)
 
