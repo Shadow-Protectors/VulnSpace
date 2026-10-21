@@ -11,6 +11,40 @@ import kotlinx.serialization.json.*
 import java.util.Locale
 
 class MemberAccountRepository {
+    private suspend fun recoveryRequest(body: JsonObject): JsonObject {
+        val response = SupabaseApi.client.functions.invoke("member-recovery", body)
+        val result = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        if (response.status.value !in 200..299) throw IllegalStateException(result["error"]?.jsonPrimitive?.content ?: "Recovery unavailable. Try again.")
+        return result
+    }
+    suspend fun createRecoveryCode(password: String): String = recoveryRequest(buildJsonObject {
+        put("action", "issue"); put("password", password)
+    })["code"]!!.jsonPrimitive.content
+
+    suspend fun recover(code: String): String {
+        val result = recoveryRequest(buildJsonObject { put("action", "redeem"); put("code", code) })
+        SupabaseApi.client.auth.verifyEmailOtp(type = io.github.jan.supabase.gotrue.OtpType.Email.RECOVERY,
+            email = loginEmail(result["username"]!!.jsonPrimitive.content), token = result["otp"]!!.jsonPrimitive.content)
+        return result["username"]!!.jsonPrimitive.content
+    }
+    suspend fun setRecoveredPassword(password: String) {
+        require(password.length in 12..128) { "Use a password with 12–128 characters." }
+        SupabaseApi.client.auth.updateUser { this.password = password }
+    }
+    suspend fun setRecoveryEmail(email: String, password: String) {
+        recoveryRequest(buildJsonObject { put("action", "set_email"); put("email", email); put("password", password) })
+    }
+    suspend fun recoveryEmail(): String? = recoveryRequest(buildJsonObject { put("action", "status") })["email"]?.jsonPrimitive?.contentOrNull
+    suspend fun verifyRecoveryEmail(code: String) {
+        recoveryRequest(buildJsonObject { put("action", "verify_email"); put("code", code.trim()) })
+    }
+    suspend fun requestRecoveryEmail(username: String) {
+        recoveryRequest(buildJsonObject { put("action", "request_email"); put("username", normalizedUsername(username)) })
+    }
+    suspend fun recoverWithEmail(username: String, code: String) {
+        SupabaseApi.client.auth.verifyEmailOtp(type = io.github.jan.supabase.gotrue.OtpType.Email.RECOVERY,
+            email = loginEmail(username), token = code.trim())
+    }
     companion object {
         fun normalizedUsername(username: String) = username.trim().lowercase(Locale.ROOT)
         fun loginEmail(username: String) = "${normalizedUsername(username)}@members.vulnspace.invalid"

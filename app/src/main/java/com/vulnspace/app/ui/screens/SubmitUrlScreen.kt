@@ -34,7 +34,7 @@ fun SubmitUrlScreen(
     onBack: () -> Unit
 ) {
     val clipboard: ClipboardManager = LocalClipboardManager.current
-    val isAnalyzing = state.step != SubmitStep.IDLE && state.step != SubmitStep.PUBLISHED
+    val isAnalyzing = state.step != SubmitStep.IDLE && state.step != SubmitStep.READY
         && state.step != SubmitStep.FAILED && state.step != SubmitStep.BLOCKED && state.step != SubmitStep.NEEDS_REVIEW
 
     BackHandler(enabled = state.manual && !state.editing) {
@@ -94,14 +94,14 @@ fun SubmitUrlScreen(
 
                 // Analysis progress
                 if (isAnalyzing) {
-                    AnalysisProgressCard(step = state.step)
+                    AnalysisProgressCard()
                     Spacer(Modifier.height(16.dp))
                 }
 
                 // Blocked result
                 if (state.step == SubmitStep.BLOCKED) {
                     BlockedUrlCard(onReset)
-                } else if ((state.step == SubmitStep.PUBLISHED || state.step == SubmitStep.NEEDS_REVIEW) && state.metadata != null) {
+                } else if ((state.step == SubmitStep.READY || state.step == SubmitStep.NEEDS_REVIEW) && state.metadata != null) {
                     MetadataPreviewCard(
                         metadata = state.metadata,
                         onMetadataChange = onMetadataChange
@@ -132,44 +132,11 @@ fun SubmitUrlScreen(
 }
 
 @Composable
-private fun AnalysisProgressCard(step: SubmitStep) {
-    val steps = listOf(
-        SubmitStep.URL_RECEIVED to "URL received",
-        SubmitStep.CHECKING_FORMAT to "Checking link format",
-        SubmitStep.ANALYZING_PAGE to "Analyzing page",
-        SubmitStep.EXTRACTING_DETAILS to "Extracting event details",
-        SubmitStep.CHECKING_SAFETY to "Checking safety signals",
-        SubmitStep.PREPARING_CARD to "Preparing content card"
-    )
-    val currentIdx = steps.indexOfFirst { it.first == step }
-
+private fun AnalysisProgressCard() {
     CyberCard {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = CyanProcessing
-                )
-                Text("Analyzing your link...", style = MaterialTheme.typography.titleMedium)
-            }
-            steps.forEachIndexed { idx, (_, label) ->
-                val isDone = idx < currentIdx
-                val isCurrent = idx == currentIdx
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(
-                        if (isDone) Icons.Filled.CheckCircle else if (isCurrent) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (isDone) SuccessGreen else if (isCurrent) CyanProcessing else TextDisabled,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isCurrent) TextPrimary else if (isDone) SuccessGreen else TextDisabled
-                    )
-                }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Text("Analyzing link?", style = MaterialTheme.typography.titleMedium)
         }
     }
 }

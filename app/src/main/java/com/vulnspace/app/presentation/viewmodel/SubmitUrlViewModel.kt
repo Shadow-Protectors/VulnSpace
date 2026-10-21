@@ -20,7 +20,7 @@ import kotlinx.serialization.json.put
 enum class SubmitStep {
     IDLE, URL_RECEIVED, CHECKING_FORMAT, ANALYZING_PAGE,
     EXTRACTING_DETAILS, CHECKING_SAFETY, PREPARING_CARD,
-    PUBLISHED, FAILED, BLOCKED, NEEDS_REVIEW
+    READY, FAILED, BLOCKED, NEEDS_REVIEW
 }
 
 typealias ExtractedMetadata = com.vulnspace.app.domain.model.ContentDraft
@@ -44,12 +44,12 @@ class SubmitUrlViewModel : ViewModel() {
     val uiState: StateFlow<SubmitUrlUiState> = _uiState.asStateFlow()
 
     fun startManual(communityId: String) {
-        _uiState.value = SubmitUrlUiState(communityId = communityId, manual = true, step = SubmitStep.PUBLISHED, metadata = ExtractedMetadata())
+        _uiState.value = SubmitUrlUiState(communityId = communityId, manual = true, step = SubmitStep.READY, metadata = ExtractedMetadata())
     }
     fun edit(content: com.vulnspace.app.domain.model.Content) {
         _uiState.value = SubmitUrlUiState(
             communityId = content.communityId, contentId = content.id, url = content.sourceUrl,
-            manual = true, editing = true, step = SubmitStep.PUBLISHED,
+            manual = true, editing = true, step = SubmitStep.READY,
             metadata = ExtractedMetadata(title = content.title, description = content.description.orEmpty(), category = content.category,
                 organizer = content.organizer.orEmpty(), registrationDeadline = content.registrationDeadline.orEmpty(),
                 startDate = content.startDate.orEmpty(), endDate = content.endDate.orEmpty(), tags = content.tags.joinToString(", "), safetyStatus = content.safetyStatus.orEmpty())
@@ -57,7 +57,7 @@ class SubmitUrlViewModel : ViewModel() {
     }
 
     fun onUrlChange(url: String) {
-        val valid = url.startsWith("http://") || url.startsWith("https://")
+        val valid = runCatching { java.net.URI(url.trim()).let { it.scheme in listOf("http", "https") && !it.host.isNullOrBlank() && it.rawUserInfo == null } }.getOrDefault(false)
         _uiState.update { it.copy(url = url, isUrlValid = valid, errorMessage = null) }
     }
 
@@ -66,6 +66,7 @@ class SubmitUrlViewModel : ViewModel() {
     fun onMetadataChange(metadata: ExtractedMetadata) = _uiState.update { it.copy(metadata = metadata) }
 
     fun submit(communityId: String) {
+        if (_uiState.value.step == SubmitStep.ANALYZING_PAGE) return
         val url = _uiState.value.url.trim()
         if (!_uiState.value.isUrlValid) {
             _uiState.update { it.copy(errorMessage = "Please enter a valid URL starting with https://") }
@@ -78,23 +79,25 @@ class SubmitUrlViewModel : ViewModel() {
 
         viewModelScope.launch {
             try {
-                _uiState.update { it.copy(communityId = communityId, step = SubmitStep.URL_RECEIVED, errorMessage = null) }
-                delay(300)
-                _uiState.update { it.copy(step = SubmitStep.CHECKING_FORMAT) }
-                delay(300)
-                _uiState.update { it.copy(step = SubmitStep.ANALYZING_PAGE) }
-
-                val response = SupabaseApi.client.functions.invoke(
+                _uiState.update { it.copy(communityId = communityId, step = SubmitStep.ANALYZING_PAGE, errorMessage = null) }
+                suspend fun analyze() = SupabaseApi.client.functions.invoke(
                     function = "submit-content-url",
                     body = buildJsonObject {
                         put("community_id", communityId)
                         put("url", url)
-                        if (_uiState.value.selectedCategory.isNotBlank()) {
-                            put("category", _uiState.value.selectedCategory)
-                        }
+                        if (_uiState.value.selectedCategory.isNotBlank()) put("category", _uiState.value.selectedCategory)
                     }
                 )
-
+                var response = analyze()
+                var polls = 0
+                while (response.status.value == 202 && polls++ < 10) {
+                    delay(2000)
+                    response = analyze()
+                }
+                if (response.status.value == 202) {
+                    _uiState.update { it.copy(step = SubmitStep.FAILED, errorMessage = "Still processing. Try again shortly to retrieve your draft.") }
+                    return@launch
+                }
                 val responseText = try { response.bodyAsText() } catch (_: Exception) { "" }
 
                 if (response.status.value !in 200..299) {
@@ -109,25 +112,18 @@ class SubmitUrlViewModel : ViewModel() {
                     return@launch
                 }
 
-                _uiState.update { it.copy(step = SubmitStep.EXTRACTING_DETAILS) }
-                delay(200)
-                _uiState.update { it.copy(step = SubmitStep.CHECKING_SAFETY) }
-                delay(200)
-
-                val json = try { Json.parseToJsonElement(responseText).jsonObject } catch (_: Exception) { null }
-                val resultStatus = json?.get("status")?.jsonPrimitive?.contentOrNull ?: "PUBLISHED"
-                val contentId = json?.get("content_id")?.jsonPrimitive?.contentOrNull ?: ""
-                val meta = json?.get("metadata")
-                val metaObj = try { meta?.jsonObject } catch (_: Exception) { null }
+                val json = Json.parseToJsonElement(responseText).jsonObject
+                val resultStatus = json["status"]?.jsonPrimitive?.contentOrNull
+                require(resultStatus in listOf("READY", "BLOCKED")) { "Unexpected processing response" }
+                val contentId = json["content_id"]?.jsonPrimitive?.contentOrNull ?: ""
+                if (resultStatus == "READY") require(contentId.isNotBlank())
+                val metaObj = json["metadata"]?.jsonObject
                 fun metaText(key: String) = metaObj?.get(key)?.jsonPrimitive?.contentOrNull ?: ""
-
-                _uiState.update { it.copy(step = SubmitStep.PREPARING_CARD) }
-                delay(200)
 
                 val metadata = ExtractedMetadata(
                     title = metaText("title"),
                     description = metaText("description"),
-                    category = _uiState.value.selectedCategory,
+                    category = _uiState.value.selectedCategory.ifBlank { metaText("category") },
                     organizer = metaText("organizer"),
                     safetyStatus = metaText("safety_status")
                 )
@@ -135,18 +131,20 @@ class SubmitUrlViewModel : ViewModel() {
                 val finalStep = when {
                     resultStatus == "BLOCKED" -> SubmitStep.BLOCKED
                     metaText("safety_status") == "NEEDS_REVIEW" -> SubmitStep.NEEDS_REVIEW
-                    else -> SubmitStep.PUBLISHED
+                    else -> SubmitStep.READY
                 }
 
                 _uiState.update {
                     it.copy(
                         step = finalStep,
                         contentId = contentId,
+                        url = metaText("source_url").ifBlank { url },
                         metadata = metadata,
                         errorMessage = if (finalStep == SubmitStep.BLOCKED)
                             "This link was blocked by the safety check." else null
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
                 val raw = e.message.orEmpty()
                 _uiState.update {

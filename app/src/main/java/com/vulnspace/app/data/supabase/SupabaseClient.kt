@@ -1,5 +1,7 @@
 package com.vulnspace.app.data.supabase
 
+import com.vulnspace.app.BuildConfig
+
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.gotrue.Auth
@@ -22,8 +24,8 @@ object SupabaseApi {
     }
 
     val client = createSupabaseClient(
-        supabaseUrl = SUPABASE_URL,
-        supabaseKey = SUPABASE_ANON_KEY
+        supabaseUrl = BuildConfig.SUPABASE_URL.ifBlank { SUPABASE_URL },
+        supabaseKey = BuildConfig.SUPABASE_ANON_KEY.ifBlank { SUPABASE_ANON_KEY }
     ) {
         defaultSerializer = KotlinXSerializer(customJson)
         install(Auth) {

@@ -9,14 +9,14 @@ import org.junit.Test
 class SubmitUrlNavigationTest {
 
     @Test
-    fun testStartManualSetsStateToPublishedAndManual() {
+    fun testStartManualSetsStateToReadyAndManual() {
         val vm = SubmitUrlViewModel()
         vm.startManual("test-community-id")
 
         val state = vm.uiState.value
         assertTrue("State should be manual", state.manual)
         assertFalse("State should not be editing", state.editing)
-        assertEquals(SubmitStep.PUBLISHED, state.step)
+        assertEquals(SubmitStep.READY, state.step)
         assertNotNull("Metadata draft should be present", state.metadata)
         assertEquals("test-community-id", state.communityId)
     }

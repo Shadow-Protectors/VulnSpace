@@ -48,7 +48,6 @@ object PushNotifications {
 
     fun channel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
-<<<<<<< HEAD
             val nm = context.getSystemService(NotificationManager::class.java)
             val existing = nm?.getNotificationChannel(CHANNEL)
             if (existing == null) {
@@ -63,14 +62,6 @@ object PushNotifications {
                 }
                 nm?.createNotificationChannel(ch)
             }
-=======
-            val chan = NotificationChannel(CHANNEL, "Community alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Community event reminders, deadlines, and updates"
-                enableLights(true)
-                enableVibration(true)
-            }
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(chan)
->>>>>>> f23c849bf71a8230414c1803d4c0285139d80295
         }
     }
 

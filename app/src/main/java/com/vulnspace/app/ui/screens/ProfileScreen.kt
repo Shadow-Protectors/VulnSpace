@@ -1,5 +1,6 @@
 package com.vulnspace.app.ui.screens
 
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import com.vulnspace.app.presentation.viewmodel.ProfileUiState
 import com.vulnspace.app.ui.components.*
 import com.vulnspace.app.ui.theme.*
@@ -23,6 +26,12 @@ fun ProfileScreen(
     username: String, communityName: String, role: String,
     state: ProfileUiState,
     onSecure: (String, String) -> Unit,
+    onCreateRecoveryCode: (String) -> Unit,
+    onClearRecoveryCode: () -> Unit,
+    onSetRecoveryEmail: (String, String) -> Unit,
+    onVerifyRecoveryEmail: (String) -> Unit,
+    onRestartRecoveryEmail: () -> Unit,
+    onLoadRecoveryEmail: () -> Unit,
     onLeave: () -> Unit,
     onManageCommunity: () -> Unit,
     onAlerts: () -> Unit,
@@ -33,6 +42,13 @@ fun ProfileScreen(
     var confirmation by remember { mutableStateOf<String?>(null) }
     var loginUsername by remember { mutableStateOf(username) }
     var password by remember { mutableStateOf("") }
+    var showEmailRecovery by remember { mutableStateOf(false) }
+    var recoveryEmail by remember { mutableStateOf("") }
+    var emailPassword by remember { mutableStateOf("") }
+    var emailCode by remember { mutableStateOf("") }
+    var showRecovery by remember { mutableStateOf(false) }
+    var recoveryPassword by remember { mutableStateOf("") }
+    DisposableEffect(Unit) { onDispose { onClearRecoveryCode() } }
     val isHead = role in listOf("COMMUNITY_HEAD", "HEAD")
     Column(Modifier.fillMaxSize().background(AppBackground)) {
         CyberTopBar(title = "Profile")
@@ -60,6 +76,10 @@ fun ProfileScreen(
                     }
                 }
             }
+            if (state.secured && !isHead) {
+                OutlinedButton(onClick = { onLoadRecoveryEmail(); showEmailRecovery = true }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Recovery email") }
+                OutlinedButton(onClick = { showRecovery = true }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Recovery code") }
+            }
             if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (state.error != null) Text(state.error, color = MaterialTheme.colorScheme.error)
             CyberCard {
@@ -78,6 +98,49 @@ fun ProfileScreen(
                 Icon(Icons.Default.Logout, null); Spacer(Modifier.width(8.dp)); Text("Sign out")
             }
         }
+    }
+    if (showEmailRecovery) {
+        AlertDialog(properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn), onDismissRequest = { showEmailRecovery = false; emailPassword = ""; emailCode = "" },
+            title = { Text("Recovery email") },
+            text = { Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.emailVerified) Text("Recovery email verified.")
+                state.recoveryEmail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (state.emailPending) {
+                    OutlinedCyberTextField(value = emailCode, onValueChange = { emailCode = it }, label = "Verification code", enabled = !state.busy)
+                    TextButton(onClick = onRestartRecoveryEmail, enabled = !state.busy) { Text("Request another code") }
+                } else {
+                    OutlinedCyberTextField(value = recoveryEmail, onValueChange = { recoveryEmail = it }, label = "Email", enabled = !state.busy)
+                    OutlinedCyberTextField(value = emailPassword, onValueChange = { emailPassword = it }, label = "Current password", isPassword = true, enabled = !state.busy)
+                }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            } },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (state.emailPending) { onVerifyRecoveryEmail(emailCode); emailCode = "" }
+                    else { onSetRecoveryEmail(recoveryEmail, emailPassword); emailPassword = "" }
+                }, enabled = !state.busy && (if (state.emailPending) emailCode.length == 6 else recoveryEmail.isNotBlank() && emailPassword.isNotBlank())) {
+                    Text(if (state.emailPending) "Verify" else "Send code")
+                }
+            }, dismissButton = { TextButton(onClick = { showEmailRecovery = false; emailPassword = ""; emailCode = "" }) { Text("Close") } })
+    }
+    if (showRecovery) {
+        AlertDialog(properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn), onDismissRequest = { showRecovery = false; recoveryPassword = ""; onClearRecoveryCode() },
+            title = { Text("Account recovery") },
+            text = { Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.recoveryCode != null) {
+                    Text("Save this code in a password manager. It works once and replaces any previous code.")
+                    SelectionContainer { Text(state.recoveryCode) }
+                } else {
+                    Text("Generate a code to recover your account if you forget your password.")
+                    OutlinedCyberTextField(value = recoveryPassword, onValueChange = { recoveryPassword = it }, label = "Current password", isPassword = true, enabled = !state.busy)
+                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            } },
+            confirmButton = {
+                if (state.recoveryCode != null) TextButton(onClick = { showRecovery = false; recoveryPassword = ""; onClearRecoveryCode() }) { Text("Saved") }
+                else TextButton(onClick = { onCreateRecoveryCode(recoveryPassword); recoveryPassword = "" }, enabled = recoveryPassword.isNotBlank() && !state.busy) { Text("Generate code") }
+            },
+            dismissButton = { TextButton(onClick = { showRecovery = false; recoveryPassword = ""; onClearRecoveryCode() }) { Text("Close") } })
     }
     confirmation?.let { action ->
         ConfirmationDialog(title = action, message = if (action == "Leave community") "Leave $communityName and sign out? Your account and content stay. Rejoin with the same account and a valid invite." else "Sign out? Your membership and data stay.", confirmText = action, isDangerous = action == "Leave community",

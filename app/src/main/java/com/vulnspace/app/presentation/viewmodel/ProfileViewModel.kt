@@ -10,11 +10,26 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
-data class ProfileUiState(val busy: Boolean = false, val error: String? = null, val secured: Boolean = false)
+data class ProfileUiState(val busy: Boolean = false, val error: String? = null, val secured: Boolean = false, val recoveryCode: String? = null,
+    val emailPending: Boolean = false, val emailVerified: Boolean = false, val recoveryEmail: String? = null)
 class ProfileViewModel : ViewModel() {
     private val repository = MemberAccountRepository()
     private val state = MutableStateFlow(ProfileUiState(secured = !SupabaseApi.client.auth.currentUserOrNull()?.email.isNullOrBlank()))
     val uiState = state.asStateFlow()
+    fun createRecoveryCode(password: String) = runAction {
+        state.value = state.value.copy(recoveryCode = repository.createRecoveryCode(password))
+    }
+    fun clearRecoveryCode() { state.value = state.value.copy(recoveryCode = null) }
+    fun setRecoveryEmail(email: String, password: String) = runAction {
+        repository.setRecoveryEmail(email, password)
+        state.value = state.value.copy(emailPending = true, emailVerified = false)
+    }
+    fun verifyRecoveryEmail(code: String) = runAction {
+        repository.verifyRecoveryEmail(code)
+        state.value = state.value.copy(emailPending = false, emailVerified = true, recoveryEmail = repository.recoveryEmail())
+    }
+    fun loadRecoveryEmail() = runAction { state.value = state.value.copy(recoveryEmail = repository.recoveryEmail()) }
+    fun restartRecoveryEmail() { state.value = state.value.copy(emailPending = false, error = null) }
     fun secure(username: String, password: String) = runAction {
         repository.secureAccount(username, password)
         state.value = state.value.copy(secured = true)

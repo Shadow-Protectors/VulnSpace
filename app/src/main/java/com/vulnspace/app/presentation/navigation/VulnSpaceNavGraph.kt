@@ -171,8 +171,12 @@ private fun AuthNavGraph(
                 state = signInState,
                 onEmailChange = signInVm::onEmailChange,
                 onPasswordChange = signInVm::onPasswordChange,
+                onToggleRecovery = signInVm::toggleRecovery,
+                onToggleRecoveryMethod = signInVm::toggleRecoveryMethod,
+                onRequestRecoveryEmail = signInVm::requestRecoveryEmail,
+                onRecoveryCodeChange = signInVm::onRecoveryCodeChange,
                 onSubmit = {
-                    signInVm.signIn(onSuccess = onSessionResolved)
+                    if (signInState.recovering) signInVm.recover(onSessionResolved) else signInVm.signIn(onSuccess = onSessionResolved)
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -493,6 +497,12 @@ private fun MemberNavGraph(
                 ProfileScreen(
                     state = profileState,
                     onSecure = profileVm::secure,
+                    onCreateRecoveryCode = profileVm::createRecoveryCode,
+                    onClearRecoveryCode = profileVm::clearRecoveryCode,
+                    onSetRecoveryEmail = profileVm::setRecoveryEmail,
+                    onVerifyRecoveryEmail = profileVm::verifyRecoveryEmail,
+                    onRestartRecoveryEmail = profileVm::restartRecoveryEmail,
+                    onLoadRecoveryEmail = profileVm::loadRecoveryEmail,
                     onLeave = { profileVm.leave(communityId, onSignOut) },
                     onManageCommunity = { navController.navigate(Destinations.HEAD_CONSOLE) },
                     onAlerts = { navController.navigate(Destinations.NOTIFICATIONS) },

@@ -1,5 +1,7 @@
 package com.vulnspace.app.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,10 @@ fun SignInScreen(
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onToggleRecovery: () -> Unit,
+    onToggleRecoveryMethod: () -> Unit,
+    onRequestRecoveryEmail: () -> Unit,
+    onRecoveryCodeChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     Box(
@@ -38,7 +44,7 @@ fun SignInScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             CyberTopBar(
-                title = "Member login",
+                title = if (state.recovering) "Recover account" else "Member login",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -50,26 +56,33 @@ fun SignInScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
 
-                OutlinedCyberTextField(
-                    value = state.email,
-                    onValueChange = onEmailChange,
-                    label = "Username",
-                    leadingIcon = Icons.Filled.Email,
-                    keyboardType = KeyboardType.Text,
-                    enabled = !state.isLoading
-                )
+                if (state.recovering) {
+                    if (!state.useBackupCode && !state.recoveryVerified) {
+                        OutlinedCyberTextField(value = state.email, onValueChange = onEmailChange,
+                            label = "Username", enabled = !state.isLoading)
+                        TextButton(onClick = onRequestRecoveryEmail, enabled = state.email.isNotBlank() && !state.isLoading) { Text("Email recovery code") }
+                        state.recoveryMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    if (!state.recoveryVerified) OutlinedCyberTextField(
+                        value = state.recoveryCode, onValueChange = onRecoveryCodeChange,
+                        label = if (state.useBackupCode) "Saved recovery code" else "Code from email", isPassword = true, enabled = !state.isLoading
+                    )
+                } else {
+                    OutlinedCyberTextField(value = state.email, onValueChange = onEmailChange,
+                        label = "Username", keyboardType = KeyboardType.Text, enabled = !state.isLoading)
+                }
 
                 Spacer(Modifier.height(16.dp))
 
                 OutlinedCyberTextField(
                     value = state.password,
                     onValueChange = onPasswordChange,
-                    label = "Password",
+                    label = if (state.recovering) "New password" else "Password",
                     leadingIcon = Icons.Filled.Lock,
                     keyboardType = KeyboardType.Password,
                     isPassword = true,
@@ -84,13 +97,19 @@ fun SignInScreen(
                 }
 
                 PrimaryCyberButton(
-                    text = "Sign In",
+                    text = if (state.recovering) "Reset password" else "Sign In",
                     onClick = onSubmit,
                     modifier = Modifier.fillMaxWidth(),
                     isLoading = state.isLoading,
-                    enabled = state.email.isNotBlank() && state.password.isNotBlank() && !state.isLoading,
+                    enabled = (if (state.recovering) state.recoveryVerified || state.recoveryCode.isNotBlank() else state.email.isNotBlank()) && state.password.isNotBlank() && !state.isLoading,
                     leadingIcon = Icons.Filled.Login
                 )
+                if (state.recovering && !state.recoveryVerified) TextButton(onClick = onToggleRecoveryMethod, enabled = !state.isLoading) {
+                    Text(if (state.useBackupCode) "Use recovery email" else "Use saved recovery code")
+                }
+                TextButton(onClick = onToggleRecovery, enabled = !state.isLoading && !state.recoveryVerified) {
+                    Text(if (state.recovering) "Back to sign in" else "Forgot password?")
+                }
             }
         }
     }

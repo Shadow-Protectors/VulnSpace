@@ -8,14 +8,22 @@ if (file("google-services.json").exists()) { apply(plugin = "com.google.gms.goog
 
 android {
     namespace = "com.vulnspace.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.vulnspace.app"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.0.1"
+
+        fun configString(name: String): String {
+            val value = providers.environmentVariable(name).orElse("").get()
+            require(!value.contains('\n') && !value.contains('\r')) { "Invalid build configuration" }
+            return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        }
+        buildConfigField("String", "SUPABASE_URL", configString("VULNSPACE_SUPABASE_URL"))
+        buildConfigField("String", "SUPABASE_ANON_KEY", configString("VULNSPACE_SUPABASE_ANON_KEY"))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,9 +31,21 @@ android {
         }
     }
 
+    signingConfigs {
+        val releaseStore = providers.environmentVariable("VULNSPACE_KEYSTORE").orNull
+        if (!releaseStore.isNullOrBlank()) {
+            create("production") {
+                storeFile = file(releaseStore)
+                storePassword = providers.environmentVariable("VULNSPACE_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("VULNSPACE_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("VULNSPACE_KEY_PASSWORD").get()
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("production")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -41,6 +61,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
