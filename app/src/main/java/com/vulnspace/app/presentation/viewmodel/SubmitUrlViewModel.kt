@@ -101,8 +101,10 @@ class SubmitUrlViewModel : ViewModel() {
                 val responseText = try { response.bodyAsText() } catch (_: Exception) { "" }
 
                 if (response.status.value !in 200..299) {
-                    val serverMsg = Regex("\"(?:error|message)\"\\s*:\\s*\"([^\"]+)\"")
-                        .find(responseText)?.groupValues?.get(1)
+                    val serverMsg = runCatching {
+                        val obj = Json.parseToJsonElement(responseText).jsonObject
+                        obj["error"]?.jsonPrimitive?.contentOrNull ?: obj["message"]?.jsonPrimitive?.contentOrNull
+                    }.getOrNull()
                     _uiState.update {
                         it.copy(
                             step = SubmitStep.FAILED,

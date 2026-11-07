@@ -12,6 +12,8 @@ Deno.test('rejects private, special, encoded and credential-bearing destinations
     assert.throws(() => pageUrl(raw), Error, raw);
   }
   assert.equal(pageUrl('https://example.com/a#fragment').href, 'https://example.com/a');
+  assert.equal(pageUrl('https://example.com:443/a').href, 'https://example.com/a');
+  assert.equal(pageUrl('http://example.com:80/a').href, 'http://example.com/a');
   assert.equal(publicAddress('8.8.8.8'), true);
   assert.equal(publicAddress('2606:4700:4700::1111'), true);
 });
@@ -50,9 +52,11 @@ Deno.test('HTML parser handles attribute order, quotes, entities and fallbacks',
 
 Deno.test('pinned transport bounds streamed downloads and rejects non-HTML', async () => {
   const { createServer } = await import('node:http');
+  const { gzipSync } = await import('node:zlib');
   const server = createServer((req, res) => {
     if (req.url === '/binary') { res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); res.end('binary'); }
     else if (req.url === '/large') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('x'.repeat(512001)); }
+    else if (req.url === '/gzip') { res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' }); res.end(gzipSync('<title>compressed</title>')); }
     else { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>ok</title>'); }
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -61,6 +65,7 @@ Deno.test('pinned transport bounds streamed downloads and rejects non-HTML', asy
     const base = `http://example.com:${port}`;
     const request = (path: string) => requestPinned(new URL(base+path), '127.0.0.1', AbortSignal.timeout(2000));
     assert.equal((await request('/')).html, '<title>ok</title>');
+    assert.equal((await request('/gzip')).html, '<title>compressed</title>');
     await assert.rejects(request('/binary'), /Unsupported/);
     await assert.rejects(request('/large'), /too large/);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }

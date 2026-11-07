@@ -12,20 +12,39 @@ import androidx.security.crypto.MasterKey
 class EncryptedTokenStorage(context: Context) {
 
     private val sharedPreferences: SharedPreferences = try {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-
-        EncryptedSharedPreferences.create(
-            context,
-            PREFS_FILE_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        createEncryptedPrefs(context)
     } catch (e: Exception) {
-        // Fallback for testing environments or keystore recovery
-        context.getSharedPreferences(FALLBACK_PREFS_FILE, Context.MODE_PRIVATE)
+        // Attempt clean recovery if keystore or prefs were corrupted by an OS update
+        try {
+            context.deleteSharedPreferences(PREFS_FILE_NAME)
+            createEncryptedPrefs(context)
+        } catch (resetEx: Exception) {
+            // Fallback only if hardware keystore is completely inaccessible
+            context.getSharedPreferences(FALLBACK_PREFS_FILE, Context.MODE_PRIVATE)
+        }
+    }
+
+    companion object {
+        private const val PREFS_FILE_NAME = "vulnspace_secure_tokens"
+        private const val FALLBACK_PREFS_FILE = "vulnspace_fallback_tokens"
+        private const val KEY_TRACKING_TOKEN = "head_app_tracking_token"
+        private const val KEY_APPLICATION_ID = "head_app_id"
+        private const val KEY_COMMUNITY_NAME = "head_app_community_name"
+        private const val KEY_APPLICANT_EMAIL = "head_app_applicant_email"
+
+        private fun createEncryptedPrefs(context: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+
+            return EncryptedSharedPreferences.create(
+                context,
+                PREFS_FILE_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }
     }
 
     fun saveTrackedApplication(
@@ -65,14 +84,5 @@ class EncryptedTokenStorage(context: Context) {
             .remove(KEY_COMMUNITY_NAME)
             .remove(KEY_APPLICANT_EMAIL)
             .apply()
-    }
-
-    companion object {
-        private const val PREFS_FILE_NAME = "vulnspace_secure_tokens"
-        private const val FALLBACK_PREFS_FILE = "vulnspace_fallback_tokens"
-        private const val KEY_TRACKING_TOKEN = "head_app_tracking_token"
-        private const val KEY_APPLICATION_ID = "head_app_id"
-        private const val KEY_COMMUNITY_NAME = "head_app_community_name"
-        private const val KEY_APPLICANT_EMAIL = "head_app_applicant_email"
     }
 }

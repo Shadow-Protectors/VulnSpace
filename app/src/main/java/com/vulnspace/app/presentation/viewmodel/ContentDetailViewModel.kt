@@ -75,7 +75,7 @@ class ContentDetailViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ContentDetailViewModel", "Failed to load content: ${e.message}", e)
-                _uiState.update { it.copy(isLoading = false, error = "Could not load this content: ${e.message}") }
+                _uiState.update { it.copy(isLoading = false, error = "Could not load this content. Please try again.") }
             }
         }
     }
