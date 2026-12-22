@@ -13,10 +13,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: 'v2.9.6'
-      - run: npm install --prefix .gradle/workflow-tests --no-save @electric-sql/pglite@0.5.10
+      - run: npm ci --prefix supabase/tests --ignore-scripts
       - run: node supabase/tests/head-workflow.mjs
       - run: node supabase/tests/community-workflows.mjs
-      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/submit-content-url/index.ts supabase/functions/member-recovery/index.ts supabase/functions/deliver-notifications/index.ts
+      - run: deno check --no-lock --node-modules-dir=auto supabase/functions/*/index.ts
       - run: deno test --no-lock --node-modules-dir=auto --allow-net=127.0.0.1 supabase/functions/_shared/*_test.ts
   android:
     runs-on: ubuntu-latest
@@ -25,11 +25,13 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
-      - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --console=plain
+      - run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --console=plain
       - uses: actions/upload-artifact@v4
         if: always()
         with:

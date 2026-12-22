@@ -12,7 +12,7 @@ import com.vulnspace.app.ui.screens.AdminStats
 import com.vulnspace.app.ui.screens.ApprovalResult
 import com.vulnspace.app.ui.screens.DashboardState
 import io.github.jan.supabase.functions.functions
-import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
@@ -154,9 +154,6 @@ class AdminViewModel : ViewModel() {
             _dashboardState.value = DashboardState.Loading
 
             try {
-                android.util.Log.d("AdminViewModel", "Dashboard stats request started")
-                val currentUserId = SupabaseApi.client.auth.currentUserOrNull()?.id
-                android.util.Log.d("AdminViewModel", "Current authenticated user UUID: $currentUserId")
 
                 // 1. Pending applications count: status = PENDING
                 val pendingApps = SupabaseApi.client.postgrest["head_applications"]
@@ -213,10 +210,6 @@ class AdminViewModel : ViewModel() {
                     DashboardState.Loaded(currentStats)
                 }
 
-                android.util.Log.d(
-                    "AdminViewModel",
-                    "Stats request succeeded: pending=$pendingCount, communities=$communitiesCount, heads=$headsCount, members=$membersCount"
-                )
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Stats request failed (sanitized)")
                 val safeMessage = sanitizeErrorMessage(e, "Unable to load dashboard statistics. Please try again.")
@@ -234,7 +227,6 @@ class AdminViewModel : ViewModel() {
             _isApplicationsLoading.value = true
             _applicationError.value = null
             try {
-                android.util.Log.d("AdminViewModel", "Querying pending head_applications...")
                 val result = SupabaseApi.client.postgrest["head_applications"]
                     .select {
                         filter {
@@ -243,7 +235,6 @@ class AdminViewModel : ViewModel() {
                     }
                     .decodeList<HeadApplication>()
 
-                android.util.Log.d("AdminViewModel", "Pending applications returned: ${result.size}")
                 _applications.value = result.sortedByDescending { it.created_at }
             } catch (e: Exception) {
                 android.util.Log.e("AdminViewModel", "Applications query failed (sanitized)")
@@ -281,7 +272,7 @@ class AdminViewModel : ViewModel() {
                             }
                     } else emptyMap()
                 } catch (e: Exception) {
-                    android.util.Log.w("AdminViewModel", "Could not resolve actor profiles: ${e.message}")
+                    android.util.Log.w("AdminViewModel", "Could not resolve actor profiles")
                     emptyMap()
                 }
 
@@ -301,7 +292,7 @@ class AdminViewModel : ViewModel() {
                             }
                     } else emptyMap()
                 } catch (e: Exception) {
-                    android.util.Log.w("AdminViewModel", "Could not resolve community names: ${e.message}")
+                    android.util.Log.w("AdminViewModel", "Could not resolve community names")
                     emptyMap()
                 }
 
@@ -345,7 +336,7 @@ class AdminViewModel : ViewModel() {
                         }
                         .decodeList<JsonObject>()
                 } catch (e: Exception) {
-                    android.util.Log.w("AdminViewModel", "Could not fetch member counts: ${e.message}")
+                    android.util.Log.w("AdminViewModel", "Could not fetch member counts")
                     emptyList()
                 }
 
@@ -379,7 +370,6 @@ class AdminViewModel : ViewModel() {
             // completion panel can explain exactly what the admin should do next.
             val approvedApplication = _applications.value.firstOrNull { it.id == applicationId }
             try {
-                android.util.Log.d("AdminViewModel", "Invoking manage-head-application for APPROVE: $applicationId")
                 val response = SupabaseApi.client.functions.invoke(
                     function = "manage-head-application",
                     body = buildJsonObject {
@@ -389,7 +379,6 @@ class AdminViewModel : ViewModel() {
                         put("replaceExisting", replaceExisting)
                     }
                 )
-                android.util.Log.d("AdminViewModel", "Approval function response received")
 
                 val responseText = try { response.bodyAsText() } catch (_: Exception) { "" }
 
@@ -422,7 +411,7 @@ class AdminViewModel : ViewModel() {
                 loadAuditLogs()
                 loadCommunities()
             } catch (e: Exception) {
-                android.util.Log.e("AdminViewModel", "Approve failed: ${e.message}", e)
+                android.util.Log.e("AdminViewModel", "Approve failed")
                 val failure = parseReviewFailure(e.message.orEmpty(), "Could not approve this application. Check your connection and try again.")
                 _applicationError.value = failure.message
                 if (failure.canReplace && failure.conflictName != null) {
@@ -444,7 +433,6 @@ class AdminViewModel : ViewModel() {
             _actionMessage.value = null
             _applicationError.value = null
             try {
-                android.util.Log.d("AdminViewModel", "Invoking manage-head-application for REJECT: $applicationId")
                 val response = SupabaseApi.client.functions.invoke(
                     function = "manage-head-application",
                     body = buildJsonObject {
@@ -455,7 +443,6 @@ class AdminViewModel : ViewModel() {
                         put("rejection_reason", reason.trim())
                     }
                 )
-                android.util.Log.d("AdminViewModel", "Reject function response received")
 
                 if (response.status.value !in 200..299) {
                     val responseText = try { response.bodyAsText() } catch (_: Exception) { "" }
@@ -471,7 +458,7 @@ class AdminViewModel : ViewModel() {
                 loadDashboardStats()
                 loadAuditLogs()
             } catch (e: Exception) {
-                android.util.Log.e("AdminViewModel", "Reject failed: ${e.message}", e)
+                android.util.Log.e("AdminViewModel", "Reject failed")
                 _applicationError.value = parseReviewFailure(e.message.orEmpty(), "Could not reject this application. Check your connection and try again.").message
                 retryReview = { rejectApplication(applicationId, reason) }
             } finally {
@@ -561,7 +548,7 @@ class AdminViewModel : ViewModel() {
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("AdminViewModel", "Realtime subscription inactive or disconnected: ${e.message}")
+                android.util.Log.w("AdminViewModel", "Realtime subscription inactive or disconnected")
             }
         }
     }

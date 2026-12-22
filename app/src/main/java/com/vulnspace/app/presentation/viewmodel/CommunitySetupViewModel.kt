@@ -3,7 +3,7 @@ package com.vulnspace.app.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vulnspace.app.data.supabase.SupabaseApi
-import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,13 +52,13 @@ class CommunitySetupViewModel : ViewModel() {
                 val communityResult = SupabaseApi.client.postgrest["communities"]
                     .insert(communityData) { select() }
                     .decodeList<JsonObject>()
-                
+
                 if (communityResult.isEmpty()) {
                     _error.value = "Failed to create community"
                     _isLoading.value = false
                     return@launch
                 }
-                
+
                 val communityId = communityResult.first()["id"]?.jsonPrimitive?.content ?: ""
 
                 // 2. Insert into community_members as COMMUNITY_HEAD
@@ -66,7 +66,7 @@ class CommunitySetupViewModel : ViewModel() {
                     "user_id" to userId,
                     "community_id" to communityId,
                     // Get full name from head_applications or profile, for now just use a default or empty string
-                    "username" to "Community Head", 
+                    "username" to "Community Head",
                     "role" to "COMMUNITY_HEAD"
                 )
 

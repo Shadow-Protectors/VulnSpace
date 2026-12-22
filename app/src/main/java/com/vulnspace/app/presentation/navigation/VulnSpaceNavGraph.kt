@@ -26,7 +26,7 @@ import com.vulnspace.app.presentation.viewmodel.CommunitySetupViewModel
 import com.vulnspace.app.presentation.viewmodel.HeadConsoleViewModel
 import com.vulnspace.app.presentation.viewmodel.*
 import com.vulnspace.app.data.supabase.SupabaseApi
-import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.auth.auth
 import com.vulnspace.app.ui.components.BottomNavigationBar
 import com.vulnspace.app.ui.screens.*
 import com.vulnspace.app.ui.theme.PrimaryBlue
@@ -201,7 +201,7 @@ private fun AuthNavGraph(
             val vm: UsernameSetupViewModel = viewModel()
             val isLoading by vm.isLoading.collectAsStateWithLifecycle()
             val error by vm.error.collectAsStateWithLifecycle()
-            
+
             UsernameSetupScreen(
                 inviteCode = inviteCode,
                 password = password,
@@ -223,12 +223,12 @@ private fun AuthNavGraph(
             HeadApplicationFormScreen(
                 state = formState,
                 onFieldChange = appVm::onFieldChange,
-                onSubmit = { 
+                onSubmit = {
                     appVm.submitApplication(onSuccess = {
                         navController.navigate(Destinations.HEAD_APPLICATION_PENDING) {
                             popUpTo(Destinations.HEAD_APPLICATION_FORM) { inclusive = true }
                         }
-                    }) 
+                    })
                 },
                 onBack = { navController.popBackStack() }
             )
@@ -237,7 +237,7 @@ private fun AuthNavGraph(
             HeadApplicationStatusScreen(
                 onEmailLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
                 onClaimSuccess = onSessionResolved,
-                onBack = { 
+                onBack = {
                     navController.navigate(Destinations.WELCOME) {
                         popUpTo(Destinations.WELCOME) { inclusive = true }
                     }
@@ -248,7 +248,7 @@ private fun AuthNavGraph(
             HeadApplicationStatusScreen(
                 onEmailLogin = { navController.navigate(Destinations.COMMUNITY_HEAD_LOGIN) },
                 onClaimSuccess = onSessionResolved,
-                onBack = { 
+                onBack = {
                     navController.navigate(Destinations.WELCOME) {
                         popUpTo(Destinations.WELCOME) { inclusive = true }
                     }
@@ -409,6 +409,7 @@ private fun MemberNavGraph(
                     },
                     onReset = submitVm::reset,
                     onMetadataChange = submitVm::onMetadataChange,
+                    onPauseAnalysis = submitVm::pauseAnalysis,
                     onBack = {
                         submitVm.reset()
                         navController.popBackStack()
@@ -609,7 +610,7 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
     ) {
         composable(Destinations.ADMIN_DASHBOARD) {
             val state by adminVm.dashboardState.collectAsStateWithLifecycle()
-            
+
             LaunchedEffect(Unit) {
                 adminVm.loadDashboardStats()
             }
@@ -631,7 +632,7 @@ private fun AdminNavGraph(userId: String, onSignOut: () -> Unit) {
             val errorMessage by adminVm.applicationError.collectAsStateWithLifecycle()
             val actionMessage by adminVm.actionMessage.collectAsStateWithLifecycle()
             val approvalResult by adminVm.approvalResult.collectAsStateWithLifecycle()
-            
+
             LaunchedEffect(Unit) {
                 adminVm.loadApplications()
             }

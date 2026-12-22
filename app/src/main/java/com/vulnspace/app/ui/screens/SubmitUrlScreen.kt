@@ -2,7 +2,9 @@ package com.vulnspace.app.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +21,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.vulnspace.app.presentation.viewmodel.*
+import com.vulnspace.app.data.ai.ExtractionQuality
+import com.vulnspace.app.data.ai.ExtractionSource
 import com.vulnspace.app.ui.components.*
 import com.vulnspace.app.ui.theme.*
 
@@ -31,8 +35,18 @@ fun SubmitUrlScreen(
     onConfirmPublish: () -> Unit,
     onReset: () -> Unit,
     onMetadataChange: (ExtractedMetadata) -> Unit,
+    onPauseAnalysis: () -> Unit = {},
     onBack: () -> Unit
 ) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val pause by rememberUpdatedState(onPauseAnalysis)
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) pause()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); pause() }
+    }
     val clipboard: ClipboardManager = LocalClipboardManager.current
     val isAnalyzing = state.step != SubmitStep.IDLE && state.step != SubmitStep.READY
         && state.step != SubmitStep.FAILED && state.step != SubmitStep.BLOCKED && state.step != SubmitStep.NEEDS_REVIEW
@@ -48,8 +62,7 @@ fun SubmitUrlScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             CyberTopBar(
-                title = "Submit URL",
-                subtitle = "Paste a link — we handle the rest",
+                title = if (state.editing) "Edit post" else if (state.manual) "New post" else "Submit URL",
                 navigationIcon = {
                     IconButton(onClick = {
                         if (state.manual && !state.editing) {
@@ -65,10 +78,6 @@ fun SubmitUrlScreen(
             HorizontalDivider(color = BlueBorder)
 
             Column(modifier = Modifier.padding(16.dp)) {
-                if (state.step == SubmitStep.IDLE || state.step == SubmitStep.FAILED) {
-                    SecondaryCyberButton(text = "Add manually", onClick = onManual, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Edit)
-                    Spacer(Modifier.height(16.dp))
-                }
                 // URL input
                 OutlinedCyberTextField(
                     value = state.url,
@@ -85,9 +94,9 @@ fun SubmitUrlScreen(
                         }
                     },
                     keyboardType = KeyboardType.Uri,
-                    isError = state.errorMessage != null,
-                    errorMessage = state.errorMessage,
-                    enabled = !isAnalyzing
+                    isError = state.errorMessage != null && state.metadata == null,
+                    errorMessage = state.errorMessage.takeIf { state.metadata == null },
+                    enabled = !isAnalyzing && !state.isPublishing
                 )
 
                 Spacer(Modifier.height(12.dp))
@@ -98,15 +107,23 @@ fun SubmitUrlScreen(
                     Spacer(Modifier.height(16.dp))
                 }
 
+                if (state.metadata != null && state.step == SubmitStep.FAILED) {
+                    state.errorMessage?.let { Text(it, color = DangerRed) }
+                }
+
                 // Blocked result
                 if (state.step == SubmitStep.BLOCKED) {
                     BlockedUrlCard(onReset)
                 } else if ((state.step == SubmitStep.READY || state.step == SubmitStep.NEEDS_REVIEW) && state.metadata != null) {
                     MetadataPreviewCard(
                         metadata = state.metadata,
+                        inferenceSource = state.inferenceSource,
+                        extractionQuality = state.extractionQuality,
+                        infoMessage = state.infoMessage,
                         onMetadataChange = onMetadataChange
                     )
                     Spacer(Modifier.height(16.dp))
+                    state.errorMessage?.let { Text(it, color = DangerRed) }
                     PrimaryCyberButton(
                         text = if (state.editing) "Save changes" else "Publish to community",
                         onClick = onConfirmPublish,
@@ -116,15 +133,17 @@ fun SubmitUrlScreen(
                         leadingIcon = Icons.Filled.Publish
                     )
                     Spacer(Modifier.height(8.dp))
-                    SecondaryCyberButton(text = "Submit another link", onClick = onReset, modifier = Modifier.fillMaxWidth())
+                    if (!state.editing) SecondaryCyberButton(text = "Submit another link", onClick = onReset, modifier = Modifier.fillMaxWidth())
                 } else if (!isAnalyzing) {
                     PrimaryCyberButton(
-                        text = "Analyze Link",
+                        text = if (state.step == SubmitStep.FAILED) "Retry extraction" else "Analyze Link",
                         onClick = onSubmit,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = state.isUrlValid,
                         leadingIcon = Icons.Filled.Search
                     )
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryCyberButton(text = "Add manually", onClick = onManual, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Edit)
                 }
             }
         }
@@ -136,7 +155,7 @@ private fun AnalysisProgressCard() {
     CyberCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            Text("Analyzing link?", style = MaterialTheme.typography.titleMedium)
+            Text("Analyzing link", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -148,12 +167,6 @@ private fun BlockedUrlCard(onReset: () -> Unit) {
             Icon(Icons.Filled.Block, contentDescription = null, tint = DangerRed, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(12.dp))
             Text("Link cannot be published", style = MaterialTheme.typography.titleMedium, color = DangerRed)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "This link has been flagged as potentially unsafe and cannot be shared in your community. " +
-                "If you believe this is incorrect, you can report the issue.",
-                style = MaterialTheme.typography.bodyMedium
-            )
             Spacer(Modifier.height(16.dp))
             SecondaryCyberButton(text = "Try a different link", onClick = onReset, modifier = Modifier.fillMaxWidth())
         }
@@ -163,17 +176,71 @@ private fun BlockedUrlCard(onReset: () -> Unit) {
 @Composable
 private fun MetadataPreviewCard(
     metadata: ExtractedMetadata,
+    inferenceSource: ExtractionSource?,
+    extractionQuality: ExtractionQuality? = null,
+    infoMessage: String? = null,
     onMetadataChange: (ExtractedMetadata) -> Unit
 ) {
     CyberCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(20.dp))
-                Text("Content extracted — review & edit", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (inferenceSource != null) InferenceSourceBadge(inferenceSource)
+                if (extractionQuality != null) ExtractionQualityBadge(extractionQuality)
             }
-            if (metadata.safetyStatus.isNotBlank()) {
-                SafetyBadge(metadata.safetyStatus)
+
+            if (!infoMessage.isNullOrBlank()) {
+                Surface(
+                    color = LightBlue.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, BlueBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Text(infoMessage, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                    }
+                }
             }
+
+            if (metadata.evidence.isNotBlank() || metadata.supplementarySourceUrl.isNotBlank()) {
+                Surface(
+                    color = LightBlue.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, BlueBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Filled.Article, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text("Source details", style = MaterialTheme.typography.labelMedium, color = PrimaryBlue)
+                            if (metadata.evidence.isNotBlank()) {
+                                Text(metadata.evidence, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            }
+                            if (metadata.supplementarySourceUrl.isNotBlank()) {
+                                Text(
+                                    "Supplementary source: ${metadata.supplementarySourceUrl}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PrimaryBlue
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text("Review details", style = MaterialTheme.typography.titleMedium)
             OutlinedCyberTextField(
                 value = metadata.title,
                 onValueChange = { onMetadataChange(metadata.copy(title = it)) },
@@ -208,12 +275,46 @@ private fun MetadataPreviewCard(
                 label = "Organizer",
                 leadingIcon = Icons.Filled.Business
             )
-            if (metadata.category in listOf("CTF", "HACKATHON", "INTERNSHIP", "CONFERENCE", "WORKSHOP")) {
+            OutlinedCyberTextField(value = metadata.location,
+                onValueChange = { onMetadataChange(metadata.copy(location = it)) }, label = "Location")
+            var modeMenu by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { modeMenu = true }) { Text(metadata.mode.ifBlank { "Mode" }) }
+                DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
+                    listOf("" to "Unspecified", "ONLINE" to "Online", "OFFLINE" to "In person").forEach { (value, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            onMetadataChange(metadata.copy(mode = value)); modeMenu = false
+                        })
+                    }
+                }
+            }
+
+            if (metadata.isEvent) {
+                OutlinedCyberTextField(
+                    value = metadata.eligibility,
+                    onValueChange = { onMetadataChange(metadata.copy(eligibility = it)) },
+                    label = "Eligibility",
+                    leadingIcon = Icons.Filled.School
+                )
+                OutlinedCyberTextField(
+                    value = metadata.eventPlatform,
+                    onValueChange = { onMetadataChange(metadata.copy(eventPlatform = it)) },
+                    label = "Platform",
+                    leadingIcon = Icons.Filled.Computer
+                )
+                OutlinedCyberTextField(
+                    value = metadata.registrationUrl,
+                    onValueChange = { onMetadataChange(metadata.copy(registrationUrl = it)) },
+                    label = "Registration link",
+                    keyboardType = KeyboardType.Uri,
+                    leadingIcon = Icons.Filled.OpenInNew
+                )
+
+                Text("Dates and deadlines", style = MaterialTheme.typography.titleSmall, color = PrimaryBlue)
                 DateTimeField(value = metadata.registrationDeadline, onChange = { onMetadataChange(metadata.copy(registrationDeadline = it)) }, label = "Registration deadline")
                 DateTimeField(value = metadata.startDate, onChange = { onMetadataChange(metadata.copy(startDate = it)) }, label = "Starts")
                 DateTimeField(value = metadata.endDate, onChange = { onMetadataChange(metadata.copy(endDate = it)) }, label = "Ends")
             }
-
         }
     }
 }
@@ -223,9 +324,7 @@ private fun DateTimeField(value: String, onChange: (String) -> Unit, label: Stri
     val context = androidx.compose.ui.platform.LocalContext.current
     val calendar = java.util.Calendar.getInstance()
     if (value.isNotBlank()) runCatching {
-        val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-        format.timeZone = java.util.TimeZone.getTimeZone("UTC")
-        calendar.time = format.parse(value.take(19))!!
+        calendar.timeInMillis = java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli()
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium)
@@ -246,5 +345,31 @@ private fun DateTimeField(value: String, onChange: (String) -> Unit, label: Stri
             }
             if (value.isNotBlank()) IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Close, contentDescription = "Clear $label") }
         }
+    }
+}
+
+@Composable
+fun InferenceSourceBadge(source: ExtractionSource) {
+    val label = when (source) {
+        ExtractionSource.ON_DEVICE -> "Analyzed on device"
+        ExtractionSource.CLOUD -> "Analyzed in cloud"
+    }
+    Surface(color = LightBlue, shape = RoundedCornerShape(8.dp)) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = PrimaryBlue, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+fun ExtractionQualityBadge(quality: ExtractionQuality) {
+    val (label, bg, fg) = when (quality) {
+        ExtractionQuality.FULL_CONTENT -> Triple("Full page extracted", LightBlue, PrimaryBlue)
+        ExtractionQuality.PARTIAL -> Triple("Partial content", LightBlue.copy(alpha = 0.6f), PrimaryBlue)
+        ExtractionQuality.METADATA_ONLY -> Triple("Metadata only", LightBlue.copy(alpha = 0.4f), PrimaryBlue)
+        ExtractionQuality.FAILED -> Triple("Extraction failed", LightBlue.copy(alpha = 0.2f), DangerRed)
+    }
+    Surface(color = bg, shape = RoundedCornerShape(8.dp)) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = fg, style = MaterialTheme.typography.labelMedium)
     }
 }

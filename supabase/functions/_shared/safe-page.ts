@@ -127,13 +127,14 @@ export function requestPinned(url: URL, address: string, signal: AbortSignal): P
   });
 }
 
-export async function fetchPage(raw: string, dependencies = { resolve: resolvePublic, request: requestPinned }) {
+export async function fetchPage(raw: string, dependencies = { resolve: resolvePublic, request: requestPinned }, httpsOnly = false) {
   const signal = AbortSignal.timeout(9000);
   let url = pageUrl(raw);
   let insecure = url.protocol === 'http:';
   // Race also bounds DNS resolution; a timed-out lookup must never start a request.
   const work = async () => {
     for (let redirects = 0; redirects <= 3; redirects++) {
+      if (httpsOnly && url.protocol !== 'https:') throw new PageError('HTTPS required', true);
       const address = await dependencies.resolve(url.hostname);
       signal.throwIfAborted();
       const response = await dependencies.request(url, address, signal);

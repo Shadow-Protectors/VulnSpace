@@ -6,7 +6,7 @@ Kotlin/Compose remains the client. Supabase handles Auth, PostgreSQL, authorizat
 link processing and notification jobs. FCM delivers Android push messages. The existing SMTP provider
 delivers member recovery email; no separate application server is required.
 
-Implemented in this change:
+## Capabilities
 
 - Public-address-only fetching with connection IP pinning, original TLS hostname
   verification, manual redirects (maximum three), nine-second total timeout,
@@ -55,26 +55,30 @@ or change their passwords. Use a dedicated pilot test account and owned inbox.
    `db push`**: first compare the live schema against the historical migrations
    and establish a reviewed baseline. Marking migrations applied without that
    comparison can conceal schema drift.
-2. Apply migrations `202610210100`, `202610210200`, and `202610210300` to staging.
-   They add service-only RPCs and private recovery tables. Do not accidentally
-   apply unrelated pending migrations to production.
+2. Apply missing migrations in filename order to staging. From the October
+   baseline ending in `202610210400`, apply `202611160100` for editable event
+   details, `202611160200` for reminders and `202612220100` for fresh link evidence.
+   Check existing columns and RPC definitions first if staging has diverged.
    Build the staging app with `VULNSPACE_SUPABASE_URL` and
    `VULNSPACE_SUPABASE_ANON_KEY` set to that project's public client configuration.
-   Set both together; never use the service-role key. Without overrides the app
-   retains its existing project configuration.
-3. Deploy `submit-content-url` and `member-recovery` including their shared modules.
-   Both functions verify authorization themselves; the recovery endpoint must
-   accept logged-out requests for OTP/code recovery:
+   Set both together; never use the service-role key. See the [client setup](../README.md#local-setup)
+   for Firebase, App Check and configuration precedence.
+3. Deploy `submit-content-url` and `deliver-notifications` with their shared modules.
+   If upgrading from before account recovery, also deploy `member-recovery`.
+   The worker requires its secret header. Account recovery accepts logged-out
+   requests for OTP and code recovery.
 
    ```sh
    supabase functions deploy submit-content-url --project-ref PROJECT_REF --no-verify-jwt
+   supabase functions deploy deliver-notifications --project-ref PROJECT_REF --no-verify-jwt
    supabase functions deploy member-recovery --project-ref PROJECT_REF --no-verify-jwt
    ```
 
 4. Verify pinned DNS/TLS fetching on the hosted Edge runtime. Local Deno success
    alone does not establish hosted Node networking compatibility. Never replace
    pinning with ordinary unchecked `fetch` to work around a runtime failure.
-5. Install the new app only after the backend returns `READY`. Run the acceptance
+5. Confirm an authorized request with `include_evidence: true` returns `READY`,
+   a draft ID and bounded HTML. Responses should have `Cache-Control: no-store`. Run the acceptance
    checks below, then roll out to the small pilot group.
 
 The new Android client expects the new extraction response. Keep the previous app
@@ -97,7 +101,7 @@ Android build-tools `apksigner verify --verbose` before distribution.
 ## Verification commands
 
 ```sh
-npm install --prefix .gradle/workflow-tests --no-save @electric-sql/pglite@0.5.10
+npm ci --prefix supabase/tests --ignore-scripts
 node supabase/tests/head-workflow.mjs
 node supabase/tests/community-workflows.mjs
 deno check --no-lock --node-modules-dir=auto supabase/functions/submit-content-url/index.ts supabase/functions/member-recovery/index.ts supabase/functions/deliver-notifications/index.ts
@@ -109,9 +113,12 @@ The GitHub workflow performs these checks without deploying or sending mail.
 
 ## Required acceptance tests
 
-- Public HTTPS page, HTTP warning, allowed redirect, private-address redirect,
+- Public HTTPS page, HTTP and downgrade rejection, allowed redirect, private-address redirect,
   slow response, oversized page, unsupported download, duplicate taps and retry
   after failed/abandoned extraction. A removed draft must not be resurrected.
+- Confirm the review screen shows the actual inference source. Check retry and
+  manual entry after inference failure. Publish, reopen and edit eligibility,
+  platform and registration URL. Changing an event to a resource clears them.
 - Add/edit/publish, other member receives content, different community cannot
   read it, removed user cannot submit, resource remains after event expiry.
 - Profile → Recovery email: confirm password, receive code, reject wrong/expired
@@ -122,7 +129,7 @@ The GitHub workflow performs these checks without deploying or sending mail.
   it; use verified email recovery if that happens. Never log OTPs/codes/passwords.
 - FCM with app backgrounded/closed; denied permission; token refresh; notification
   tap; sign-out before delivery; changed/deleted deadline; offline reconnect.
-- API 24 and a current Android device: system bar insets, keyboard, large text,
+- API 26 and a current Android device: system bar insets, keyboard, large text,
   recovery dialogs, navigation, and release build notification delivery.
 
 ## Operations

@@ -1,7 +1,11 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
+    id("com.google.devtools.ksp")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 if (file("google-services.json").exists()) { apply(plugin = "com.google.gms.google-services") }
@@ -12,18 +16,54 @@ android {
 
     defaultConfig {
         applicationId = "com.vulnspace.app"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
 
-        fun configString(name: String): String {
-            val value = providers.environmentVariable(name).orElse("").get()
+        fun resolveConfig(vararg keys: String, defaultValue: String = ""): String {
+            for (key in keys) {
+                val envVal = providers.environmentVariable(key).orNull
+                if (!envVal.isNullOrBlank()) return envVal
+                val propVal = providers.gradleProperty(key).orNull
+                if (!propVal.isNullOrBlank()) return propVal
+            }
+            val dotEnv = rootProject.file(".env")
+            if (dotEnv.exists()) {
+                val envMap = mutableMapOf<String, String>()
+                dotEnv.readLines().forEach { rawLine ->
+                    val line = rawLine.trim()
+                    if (line.isNotEmpty() && !line.startsWith("#") && line.contains("=")) {
+                        val parts = line.split("=", limit = 2)
+                        envMap[parts[0].trim()] = parts[1].trim().removeSurrounding("\"").removeSurrounding("'")
+                    }
+                }
+                for (key in keys) {
+                    val v = envMap[key]
+                    if (!v.isNullOrBlank()) return v
+                }
+            }
+            return defaultValue
+        }
+
+        fun configString(vararg keys: String, defaultValue: String = ""): String {
+            val value = resolveConfig(*keys, defaultValue = defaultValue)
             require(!value.contains('\n') && !value.contains('\r')) { "Invalid build configuration" }
             return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
         }
-        buildConfigField("String", "SUPABASE_URL", configString("VULNSPACE_SUPABASE_URL"))
-        buildConfigField("String", "SUPABASE_ANON_KEY", configString("VULNSPACE_SUPABASE_ANON_KEY"))
+
+        buildConfigField("String", "SUPABASE_URL", configString("VULNSPACE_SUPABASE_URL", "SUPABASE_URL"))
+        val clientKey = resolveConfig("VULNSPACE_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY")
+        // Legacy Supabase API keys are JWTs. Only the anon role belongs in an APK.
+        if (clientKey.isNotEmpty() && !clientKey.startsWith("sb_publishable_")) {
+            val role = runCatching {
+                val payload = Base64.getUrlDecoder().decode(clientKey.split('.')[1])
+                (groovy.json.JsonSlurper().parse(payload) as Map<*, *>)["role"]
+            }.getOrNull()
+            require(role == "anon") { "Supply a Supabase publishable or anon key for Android." }
+        }
+        buildConfigField("String", "SUPABASE_ANON_KEY", configString("VULNSPACE_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY"))
+        buildConfigField("String", "AI_CLOUD_MODEL", configString("VULNSPACE_AI_CLOUD_MODEL", "AI_CLOUD_MODEL", defaultValue = "gemini-3.5-flash-lite"))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -58,23 +98,30 @@ android {
     }
     kotlinOptions {
         jvmTarget = "1.8"
+        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     implementation("com.google.firebase:firebase-messaging:24.0.0")
+    ksp("com.google.firebase:firebase-ai-ksp-processor:17.0.0")
+    implementation("com.google.firebase:firebase-ai:18.2.0")
+    implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
+    releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity:20.1.0")
+    implementation("org.jsoup:jsoup:1.17.2")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     // AndroidX Core
@@ -101,17 +148,21 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Supabase
-    implementation(platform("io.github.jan-tennert.supabase:bom:2.5.0"))
+    implementation(platform("io.github.jan-tennert.supabase:bom:3.0.3"))
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
-    implementation("io.github.jan-tennert.supabase:gotrue-kt")
+    implementation("io.github.jan-tennert.supabase:auth-kt")
     implementation("io.github.jan-tennert.supabase:realtime-kt")
     implementation("io.github.jan-tennert.supabase:functions-kt")
 
     // Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     // Ktor for Supabase (OkHttp engine required for WebSockets / Realtime)
-    implementation("io.ktor:ktor-client-okhttp:2.3.11")
+    implementation(platform("io.ktor:ktor-bom:3.2.4"))
+    androidTestImplementation(platform("io.ktor:ktor-bom:3.2.4"))
+    implementation("io.ktor:ktor-client-okhttp")
+    implementation("io.ktor:ktor-client-content-negotiation")
+    implementation("io.ktor:ktor-serialization-kotlinx-json")
 
     // Credential Manager for Google Sign-In
     implementation("androidx.credentials:credentials:1.2.2")

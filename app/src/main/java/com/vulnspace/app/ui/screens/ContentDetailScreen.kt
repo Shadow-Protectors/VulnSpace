@@ -37,7 +37,8 @@ fun ContentDetailScreen(
     onBack: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
-    var showOpenLinkDialog by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pendingLink by remember(content?.id) { mutableStateOf<String?>(null) }
     var showRemoveDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(AppBackground)) {
@@ -142,6 +143,8 @@ fun ContentDetailScreen(
                     CyberCard {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailRow(Icons.Filled.Business, "Organizer", content.organizer ?: "Unknown")
+                            content.eligibility?.let { DetailRow(Icons.Filled.School, "Eligibility", it) }
+                            content.eventPlatform?.let { DetailRow(Icons.Filled.Computer, "Platform", it) }
                             if (content.registrationDeadline != null) {
                                 DetailRow(Icons.Filled.Schedule, "Registration Deadline", content.registrationDeadline)
                                 if (content.daysLeft != null) DeadlineBadge(content.daysLeft)
@@ -184,21 +187,30 @@ fun ContentDetailScreen(
                     SecondaryCyberButton(
                         text = if (reminderEnabled) "Turn off reminder" else "Notify me",
                         onClick = onNotify,
-                        enabled = !reminderBusy && (reminderEnabled || !content.registrationDeadline.isNullOrBlank() || !content.startDate.isNullOrBlank()),
+                        enabled = !reminderBusy && (reminderEnabled || listOf(content.registrationDeadline, content.startDate).any { date ->
+                            !date.isNullOrBlank() && !com.vulnspace.app.domain.model.ContentDates.isPast(date)
+                        }),
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = Icons.Default.Notifications
                     )
                     if (content.registrationDeadline.isNullOrBlank() && content.startDate.isNullOrBlank()) {
                         Text("No dates configured for this event", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     } else if (reminderEnabled) {
-                        Text("You will receive notifications 24 hours and 1 hour before deadlines or start times", style = MaterialTheme.typography.bodySmall, color = PrimaryBlue)
+                        Text("Reminder enabled", style = MaterialTheme.typography.bodySmall, color = PrimaryBlue)
                     }
                 }
-                // Open link button
+                if (content.contentType == "EVENT" && !content.registrationLink.isNullOrBlank()) {
+                    SecondaryCyberButton(
+                        text = "Open registration",
+                        onClick = { pendingLink = content.registrationLink },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = Icons.Filled.OpenInNew
+                    )
+                }
                 if (content.sourceUrl.isNotBlank()) {
                     PrimaryCyberButton(
                         text = "Open Original Link",
-                        onClick = { showOpenLinkDialog = true },
+                        onClick = { pendingLink = content.sourceUrl },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = Icons.Filled.OpenInBrowser
                     )
@@ -222,18 +234,23 @@ fun ContentDetailScreen(
         }
     }
 
-    if (showOpenLinkDialog) {
+    pendingLink?.let { link ->
         ConfirmationDialog(
-            title = "Open External Link",
-            message = "You are about to open:\n${content?.sourceDomain ?: content?.sourceUrl}\n\nThis will open in your browser.",
+            title = "Open external link?",
+            message = link,
             confirmText = "Open",
             cancelText = "Cancel",
             isDangerous = false,
             onConfirm = {
-                showOpenLinkDialog = false
-                content?.sourceUrl?.let { uriHandler.openUri(it) }
+                pendingLink = null
+                runCatching {
+                    com.vulnspace.app.data.ai.PublicPagePolicy.url(link)
+                    uriHandler.openUri(link)
+                }.onFailure {
+                    android.widget.Toast.makeText(context, "Could not open this link.", android.widget.Toast.LENGTH_SHORT).show()
+                }
             },
-            onDismiss = { showOpenLinkDialog = false }
+            onDismiss = { pendingLink = null }
         )
     }
 

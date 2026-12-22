@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { fetchPage, pageUrl, publicAddress, requestPinned } from './safe-page.ts';
+import { fetchPage, PageError, pageUrl, publicAddress, requestPinned } from './safe-page.ts';
 import { extractMetadata } from './page-metadata.ts';
 
 Deno.test('rejects private, special, encoded and credential-bearing destinations', () => {
@@ -69,4 +69,21 @@ Deno.test('pinned transport bounds streamed downloads and rejects non-HTML', asy
     await assert.rejects(request('/binary'), /Unsupported/);
     await assert.rejects(request('/large'), /too large/);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});
+
+Deno.test("AI evidence never follows a downgrade to HTTP", async () => {
+  const visited: string[] = [];
+  const deps = {
+    resolve: async () => "93.184.216.34",
+    request: async (url: URL) => {
+      visited.push(url.href);
+      return { status: 302, location: "http://example.org/", html: "" };
+    },
+  };
+  try {
+    await fetchPage("https://example.com/", deps, true);
+    throw new Error("Expected a blocked redirect");
+  } catch (error) {
+    if (!(error instanceof PageError && error.blocked) || visited.length !== 1) throw error;
+  }
 });

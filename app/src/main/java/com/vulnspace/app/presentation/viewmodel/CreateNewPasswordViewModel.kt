@@ -3,7 +3,7 @@ package com.vulnspace.app.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vulnspace.app.data.supabase.SupabaseApi
-import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -32,17 +32,17 @@ class CreateNewPasswordViewModel : ViewModel() {
 
     fun submitNewPassword(userId: String, onSuccess: () -> Unit) {
         val state = _uiState.value
-        
+
         if (state.newPassword.isBlank() || state.confirmPassword.isBlank()) {
             _uiState.value = state.copy(errorMessage = "Please fill in all fields")
             return
         }
-        
+
         if (state.newPassword.length < 8) {
             _uiState.value = state.copy(errorMessage = "Password must be at least 8 characters")
             return
         }
-        
+
         if (state.newPassword != state.confirmPassword) {
             _uiState.value = state.copy(errorMessage = "Passwords do not match")
             return
@@ -52,16 +52,16 @@ class CreateNewPasswordViewModel : ViewModel() {
             _uiState.value = state.copy(isLoading = true, errorMessage = null)
             try {
                 // Update the user's password in Supabase Auth
-                SupabaseApi.client.auth.modifyUser {
+                SupabaseApi.client.auth.updateUser {
                     password = state.newPassword
                 }
-                
+
                 // Set must_change_password to false in the profiles table
                 SupabaseApi.client.postgrest["profiles"]
                     .update(buildJsonObject { put("must_change_password", false) }) {
                         filter { eq("id", userId) }
                     }
-                
+
                 onSuccess()
             } catch (e: Exception) {
                 _uiState.value = state.copy(

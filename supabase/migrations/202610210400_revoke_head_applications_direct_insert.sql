@@ -3,4 +3,3 @@
 
 revoke insert on table public.head_applications from anon, authenticated;
 drop policy if exists head_app_insert on public.head_applications;
-

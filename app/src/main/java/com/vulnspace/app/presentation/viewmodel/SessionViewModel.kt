@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.vulnspace.app.data.supabase.SupabaseApi
 import com.vulnspace.app.presentation.navigation.SessionState
 import io.github.jan.supabase.functions.functions
-import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +41,7 @@ class SessionViewModel(application: android.app.Application) : androidx.lifecycl
                     _sessionState.value = SessionState.Unauthenticated
                     return@launch
                 }
-                
+
                 val email = session.user?.email ?: ""
 
                 // 1. Check if platform admin (most privileged — checked first)
@@ -94,11 +94,11 @@ class SessionViewModel(application: android.app.Application) : androidx.lifecycl
                     val appResult = SupabaseApi.client.postgrest["head_applications"]
                         .select { filter { eq("applicant_user_id", userId) } }
                         .decodeList<JsonObject>()
-                        
+
                     if (appResult.isNotEmpty()) {
                         val appRow = appResult.first()
                         val status = appRow["status"]?.jsonPrimitive?.content ?: "PENDING"
-                        
+
                         when (status) {
                             "PENDING" -> _sessionState.value = SessionState.HeadApplicationPending
                             "REJECTED" -> _sessionState.value = SessionState.HeadApplicationRejected
@@ -107,7 +107,7 @@ class SessionViewModel(application: android.app.Application) : androidx.lifecycl
                         }
                         return@launch
                     }
-                    
+
                     // Otherwise, just a regular authenticated user without a community
                     _sessionState.value = SessionState.AnonymousMemberWithoutCommunity
                     return@launch
@@ -136,7 +136,9 @@ class SessionViewModel(application: android.app.Application) : androidx.lifecycl
 
                         if (profileResult.isNotEmpty()) {
                             val profile = profileResult.first()
-                            val isPasswordConfigured = profile["password_configured"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+                            val isPasswordConfigured = profile["password_configured"]?.jsonPrimitive?.booleanOrNull
+                                ?: profile["password_configured"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+                                ?: false
                             if (!isPasswordConfigured) {
                                 _sessionState.value = SessionState.MustChangePassword(userId = userId, email = email)
                                 return@launch

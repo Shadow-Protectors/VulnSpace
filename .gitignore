@@ -93,3 +93,13 @@ package.json
 
 # Local graph inspection artifacts
 **/graphify-out/
+
+.kotlin/
+.agents/
+.env.*
+!.env.example
+*.p12
+*.pem
+*service-account*.json
+!supabase/tests/package.json
+!supabase/tests/package-lock.json

@@ -1,5 +1,5 @@
 process.on('uncaughtException', e => { console.error(e.message, e.where || ''); process.exit(1); });
-import { PGlite } from '../../.gradle/workflow-tests/node_modules/@electric-sql/pglite/dist/index.js';
+import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 const db = new PGlite();
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -39,6 +39,36 @@ const fields={title:'Workshop',description:'Test',category:'WORKSHOP',source_url
 async function save(id,changes={},cid=community) { return (await db.query('select save_content($1,$2,$3) id',[cid,id,{...fields,...changes}])).rows[0].id; }
 await asUser(member); const event=await save(null);
 assert.equal((await db.query('select tags from content where id=$1',[event])).rows[0].tags.length,2);
+const extras = {eligibility:'Students', event_platform:'CTFd', registration_url:'https://example.com/register'};
+await save(event,{location:'Kovilpatti',is_online:false,...extras});
+let logistics=(await db.query('select location,is_online,safety_status from content where id=$1',[event])).rows[0];
+assert.equal(logistics.location,'Kovilpatti'); assert.equal(logistics.is_online,false);
+await save(event,{title:'Legacy edit',safety_status:'LOW_RISK'});
+logistics=(await db.query('select location,is_online,safety_status from content where id=$1',[event])).rows[0];
+assert.equal(logistics.location,'Kovilpatti'); assert.equal(logistics.is_online,false);
+assert.equal(logistics.safety_status,'UNKNOWN');
+const readExtras = async () => (await db.query('select eligibility,event_platform,registration_url from content where id=$1',[event])).rows[0];
+assert.deepEqual(await readExtras(),extras);
+for (const registration_url of ['javascript:alert(1)','https://user@example.com','https://127.0.0.1','http://example.org']) {
+  await assert.rejects(save(event,{registration_url}),/registration link/);
+}
+await assert.rejects(save(event,{eligibility:'a'.repeat(501)}),/too long/);
+await save(event,{category:'TOOL',...extras});
+assert.deepEqual(await readExtras(),{eligibility:null,event_platform:null,registration_url:null});
+await save(event);
+await assert.rejects(save(event,{is_online:'yes'}),/Invalid event mode/);
+await assert.rejects(save(event,{start_at:'2026-11-20T09:00:00'}),/timezone/);
+await assert.rejects(save(event,{start_at:'2026-11-20T09:00:00Z',end_at:'2026-11-19T09:00:00Z'}),/End date/);
+await save(event,{location:'',is_online:null});
+logistics=(await db.query('select location,is_online from content where id=$1',[event])).rows[0];
+assert.equal(logistics.location,null); assert.equal(logistics.is_online,null);
+const undated=await save(null,{registration_deadline:'',start_at:'',end_at:''});
+await assert.rejects(db.query('select set_event_reminder($1,true)',[undated]),/upcoming event/);
+const startOnly=await save(null,{registration_deadline:'',start_at:new Date(Date.now()+3600000).toISOString()});
+await db.query('select set_event_reminder($1,true)',[startOnly]);
+await db.query('select set_event_reminder($1,false)',[startOnly]);
+
+
 await assert.rejects(db.query("update content set safety_status='LOW_RISK' where id=$1",[event]),/permission denied/);
 await asUser(peer); await assert.rejects(save(event,{title:'Hijacked'}),/not editable/);
 await asUser(outsider); assert.equal((await db.query('select * from content where id=$1',[event])).rows.length,0);
@@ -107,6 +137,13 @@ const retried=await begin('https://example.com/retry'); assert.equal(retried.con
 assert.notEqual(retried.job_id,first.job_id); assert.equal(await finish(first.job_id),false);
 assert.equal(await finish(retried.job_id),true);
 assert.equal((await begin('https://example.com/retry')).status,'READY');
+const refresh = async () => (await db.query(
+  "select begin_link_submission($1,$2,'https://example.com/retry','example.com','OTHER_RESOURCE',true) result",[member,community])).rows[0].result;
+await asUser(member); await assert.rejects(refresh(),/permission denied/);
+await admin(); const fresh=await refresh();
+assert.equal(fresh.status,'CLAIMED'); assert.equal(fresh.content_id,first.content_id);
+assert.equal((await refresh()).status,'PROCESSING');
+assert.equal(await finish(fresh.job_id),true);
 const stale=await begin('https://example.com/stale');
 await db.query("update processing_jobs set lease_until=now()-interval '1 second' where id=$1",[stale.job_id]);
 const recovered=await begin('https://example.com/stale'); assert.equal(recovered.status,'CLAIMED');
