@@ -2,6 +2,12 @@
 
 VulnSpace is a private Android hub for sharing cybersecurity events and resources. Members join by invitation, review links, publish posts, bookmark resources and opt into event reminders. Community heads manage membership and moderation. Platform admins review applications and manage communities.
 
+## Android download
+
+[Download VulnSpace 1.1.0](https://shadowprotectors.harimuthuganesh.me/project.html?id=vulnspace) for Android 8.0 or later. The [signed APK and SHA-256 checksum](https://github.com/Shadow-Protectors/Shadow-Protectors.github.io/releases/tag/vulnspace-v1.1.0) are available on GitHub.
+
+You need an invitation to join a community. If you installed a test build with a different signing key, confirm your recovery options before uninstalling it.
+
 ## Link submission
 
 1. An authenticated member submits a public HTTPS link. The Supabase function checks membership, claims a draft and validates every network destination.
